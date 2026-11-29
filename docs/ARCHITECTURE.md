@@ -2,7 +2,7 @@
 
 The Growth Engine is Velluto Interiors' self-hosted business platform. It has two user interfaces, the **public website** and the **private CRM dashboard**, both served by **one Express API** backed by **one PostgreSQL database**, on a Linux VPS the business owns. It does not depend on a hosted CRM, auth provider or database service.
 
-This document describes the target architecture and the decisions behind it. [ROADMAP.md](ROADMAP.md) lists the milestones, and [../db/SCHEMA_CHANGELOG.md](../db/SCHEMA_CHANGELOG.md) records every schema change.
+This document describes the target architecture and the decisions behind it. [ROADMAP.md](ROADMAP.md) lists the milestones, [IDENTITY_ACCESS.md](IDENTITY_ACCESS.md) details sign-in and permissions, and [../db/SCHEMA_CHANGELOG.md](../db/SCHEMA_CHANGELOG.md) records every schema change.
 
 ## 1. Starting point
 
@@ -128,12 +128,12 @@ Responses include the service name, version, uptime and per-check latency. They 
 
 Commands: `npm run db:migrate`, `npm run db:status` and `npm run db:new -- <name>`.
 
-### Authentication and authorisation (Milestone 2)
+### Authentication and authorisation
 
-The foundation is built so the following can be added without restructuring:
+Milestone 2 implements the design below; [IDENTITY_ACCESS.md](IDENTITY_ACCESS.md) has the details.
 
 - **Sessions, not JWTs.** An opaque random session id goes in a `__Host-` prefixed `HttpOnly; Secure; SameSite=Lax` cookie. Only a SHA-256 hash of the id is stored in a `sessions` table, so a leaked database cannot be used to hijack sessions. Sessions expire when idle and after an absolute lifetime, and can be revoked, so "sign out everywhere" and account disable take effect immediately.
-- **Passwords.** Argon2id hashing, a login rate limit per IP and per account, and generic login errors that don't reveal whether an account exists.
+- **Passwords.** scrypt hashing from Node's built-in crypto module (chosen over Argon2id to avoid a native add-on; see IDENTITY_ACCESS.md), a login rate limit per IP, account lockout, and generic login errors that don't reveal whether an account exists.
 - **CSRF.** SameSite cookies plus an `Origin` check on every state-changing request.
 - **RBAC.** Users have a role (`owner`, `admin`, `sales`, `project_manager`, `field`, `bookkeeper`), and roles map to permissions such as `leads:read` and `payments:write`. Routes declare `requirePermission('payments:write')`. The API enforces every check; the dashboard only hides what a user cannot use.
 - **Audit log.** Sign-ins, permission changes and changes to money or customer records are written to an append-only `audit_events` table.
