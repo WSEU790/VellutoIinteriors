@@ -12,8 +12,10 @@ import { getMigrationStatus } from './db/migrator.js';
 import { createLeadRepository } from './repositories/index.js';
 import { createNotifiers } from './notifications/notifier.js';
 import { createApp } from './app.js';
+import { IdentityService } from './identity/service.js';
 
 const SHUTDOWN_GRACE_MS = 10_000;
+const HOUSEKEEPING_INTERVAL_MS = 60 * 60 * 1000;
 
 process.on('unhandledRejection', (reason) => {
   logger.fatal({ err: reason }, 'Unhandled promise rejection');
@@ -69,6 +71,12 @@ async function main() {
   const leadRepository = createLeadRepository(config, pool);
   await leadRepository.init();
 
+  const identity = new IdentityService(pool, {
+    sessionIdleHours: config.session.idleHours,
+    sessionMaxDays: config.session.maxDays,
+    passwordParams: { logN: config.passwordHashLogN, r: 8, p: 3 },
+  });
+
   const { version } = apiPackage();
   const app = createApp({
     config,
@@ -76,8 +84,18 @@ async function main() {
     probeDatabase: createDatabaseProbe(pool, logger),
     leadRepository,
     notifiers: createNotifiers(),
+    identity,
     version,
   });
+
+  // Hourly: remove expired sessions and stale setup links.
+  const housekeeping = setInterval(() => {
+    identity
+      .purgeExpired()
+      .then((n) => (n.sessions || n.tokens) && logger.info(n, 'Purged expired sessions and setup links'))
+      .catch((err: unknown) => logger.warn({ err }, 'Housekeeping failed'));
+  }, HOUSEKEEPING_INTERVAL_MS);
+  housekeeping.unref();
 
   const server = await listen(config.host ? app.listen(config.port, config.host) : app.listen(config.port));
   logger.info(
@@ -89,6 +107,7 @@ async function main() {
   const shutdown = (signal: string) => {
     if (stopping) return;
     stopping = true;
+    clearInterval(housekeeping);
     logger.info(`${signal} received; finishing in-flight requests`);
     const force = setTimeout(() => {
       logger.error(`Requests still open after ${SHUTDOWN_GRACE_MS / 1000} s; exiting anyway`);

@@ -18,6 +18,10 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
   TRUST_PROXY: z.string().default('loopback'),
   CORS_ORIGINS: z.string().optional(),
+  SITE_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).optional(),
+
+  SESSION_IDLE_HOURS: z.coerce.number().int().min(1).max(720).default(12),
+  SESSION_MAX_DAYS: z.coerce.number().int().min(1).max(90).default(7),
 
   DATABASE_URL: z
     .string()
@@ -50,6 +54,16 @@ export interface Config {
   logLevel: LogLevel;
   trustProxy: boolean | number | string;
   corsOrigins: string[];
+  /** Public base URL of the site, used for links printed by the CLI. */
+  siteUrl: string | undefined;
+  session: {
+    cookieName: string;
+    secureCookie: boolean;
+    idleHours: number;
+    maxDays: number;
+  };
+  /** scrypt cost (log2 N). Production strength everywhere except the test suite. */
+  passwordHashLogN: number;
   databaseUrl: string | undefined;
   databasePoolMax: number;
   migrationsDir: string;
@@ -107,6 +121,15 @@ export function loadConfig(source: Record<string, string | undefined>, root = pr
     logLevel: env.LOG_LEVEL ?? (env.NODE_ENV === 'test' ? 'silent' : isProd ? 'info' : 'debug'),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    siteUrl: env.SITE_URL?.replace(/\/$/, ''),
+    session: {
+      // __Host- cookies must be Secure, so the prefix is used only in production (HTTPS).
+      cookieName: isProd ? '__Host-vg_session' : 'vg_session',
+      secureCookie: isProd,
+      idleHours: env.SESSION_IDLE_HOURS,
+      maxDays: env.SESSION_MAX_DAYS,
+    },
+    passwordHashLogN: env.NODE_ENV === 'test' ? 10 : 15,
     databaseUrl: env.DATABASE_URL,
     databasePoolMax: env.DATABASE_POOL_MAX,
     migrationsDir: fromRoot(env.MIGRATIONS_DIR ?? path.join('db', 'migrations')),

@@ -1,3 +1,4 @@
+import pg from 'pg';
 import pino from 'pino';
 import type { DependencyCheck } from '@velluto/shared';
 import { createApp, type AppDeps } from '../src/app.js';
@@ -5,6 +6,7 @@ import { loadConfig, type Config } from '../src/config/env.js';
 import type { Lead, LeadStatus, LeadUpdate } from '../src/domain/lead.js';
 import { applyUpdate, type LeadRepository } from '../src/repositories/LeadRepository.js';
 import type { LeadNotifier } from '../src/notifications/notifier.js';
+import { IdentityService } from '../src/identity/service.js';
 
 export function testConfig(env: Record<string, string> = {}, overrides: Partial<Config> = {}): Config {
   return {
@@ -42,6 +44,20 @@ export class InMemoryLeadRepository implements LeadRepository {
 export const dbUp = async (): Promise<DependencyCheck> => ({ status: 'up', latencyMs: 2 });
 export const dbDown = async (): Promise<DependencyCheck> => ({ status: 'down', latencyMs: null });
 
+/** A pool whose every query fails: for tests that must never reach a database. */
+export function noDatabase(): pg.Pool {
+  const fail = () => Promise.reject(new Error('This test has no database'));
+  return { query: fail, connect: fail } as unknown as pg.Pool;
+}
+
+export function identityFor(pool: pg.Pool, config = testConfig()) {
+  return new IdentityService(pool, {
+    sessionIdleHours: config.session.idleHours,
+    sessionMaxDays: config.session.maxDays,
+    passwordParams: { logN: config.passwordHashLogN, r: 8, p: 3 },
+  });
+}
+
 export function makeApp(overrides: Partial<AppDeps> = {}) {
   const leadRepository = (overrides.leadRepository as InMemoryLeadRepository | undefined) ?? new InMemoryLeadRepository();
   const notified: Lead[] = [];
@@ -51,6 +67,7 @@ export function makeApp(overrides: Partial<AppDeps> = {}) {
     logger: pino({ level: 'silent' }),
     probeDatabase: dbUp,
     notifiers: [notifier],
+    identity: identityFor(noDatabase()),
     version: '9.9.9',
     startedAt: Date.now() - 65_000,
     ...overrides,

@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "db:migrate": "tsx src/db/cli.ts up",
     "db:status": "tsx src/db/cli.ts status",
-    "db:new": "tsx src/db/cli.ts new"
+    "db:new": "tsx src/db/cli.ts new",
+    "users": "tsx src/cli/users.ts"
   },
   "dependencies": {
     "@velluto/shared": "*",

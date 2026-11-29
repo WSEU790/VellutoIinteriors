@@ -8,10 +8,14 @@ import type { Config } from './config/env.js';
 import type { Logger } from './lib/logger.js';
 import type { LeadRepository } from './repositories/LeadRepository.js';
 import type { LeadNotifier } from './notifications/notifier.js';
+import type { IdentityService } from './identity/service.js';
+import { loadSession, protectMutations } from './identity/http.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { healthRouter } from './routes/health.js';
 import { leadsRouter } from './routes/leads.js';
+import { authRouter, type AuthRateLimits } from './routes/auth.js';
+import { auditRouter, usersRouter } from './routes/users.js';
 
 export interface AppDeps {
   config: Config;
@@ -19,6 +23,9 @@ export interface AppDeps {
   probeDatabase: () => Promise<DependencyCheck>;
   leadRepository: LeadRepository;
   notifiers: LeadNotifier[];
+  identity: IdentityService;
+  /** Override sign-in rate limits (tests only; production uses the defaults). */
+  authRateLimits?: AuthRateLimits;
   version: string;
   /** `Date.now()` at process start; defaults to now. */
   startedAt?: number;
@@ -101,6 +108,13 @@ export function createApp(deps: AppDeps): Express {
     }),
   );
   app.use('/api/leads', leadsRouter(deps.leadRepository, deps.notifiers));
+
+  // Staff endpoints: cookie sessions, CSRF checks, permission checks per route.
+  const session = loadSession(deps.identity, config.session);
+  const csrf = protectMutations(config.corsOrigins);
+  app.use('/api/auth', csrf, session, authRouter(deps.identity, config.session, deps.authRateLimits));
+  app.use('/api/users', csrf, session, usersRouter(deps.identity));
+  app.use('/api/audit-events', csrf, session, auditRouter(deps.identity));
   app.use('/api', notFoundHandler);
 
   // ---- Front ends (production builds; in development Vite serves them) ----

@@ -20,6 +20,32 @@ Rules:
 
 ---
 
+## 0002_identity_access (Milestone 2, 2026-11-29)
+
+**What:** four new tables, all added; nothing existing is changed.
+
+| Table | Contents |
+| --- | --- |
+| `users` | Staff accounts: email unique and stored lower-case, role, status `invited`/`active`/`disabled`, password hash, lockout counters |
+| `sessions` | Sign-in sessions, keyed by the SHA-256 of the cookie token |
+| `user_tokens` | Single-use invite and password-reset tokens, stored hashed |
+| `audit_events` | Append-only audit trail. Triggers reject `UPDATE`, `DELETE` and `TRUNCATE` |
+
+Also adds the trigger function `audit_events_reject_change()`.
+
+**Why:** staff sign-in, roles and permissions, and an audit trail. Design: [docs/IDENTITY_ACCESS.md](../docs/IDENTITY_ACCESS.md).
+
+**Constraints worth knowing:**
+
+- `users` rows can't be deleted once they are referenced by audit events, tokens or other users (`ON DELETE RESTRICT`). Disable accounts instead.
+- An `active` user must have a password hash (`users_active_requires_password`).
+- Audit `action` values must look like `area.verb` (for example `user.created`).
+- To correct the audit trail, append a new event. Rows can't be edited, and that's deliberate.
+
+**Impact:** new empty tables only. No locks on existing data. Fast on any database.
+
+---
+
 ## 0001_baseline_leads (Milestone 1, 2026-11-29)
 
 **What:** creates the `leads` table and its four indexes (`created_at`, `status`, `lower(email)`, and a partial index on `next_follow_up_at`). The `schema_migrations` tracking table is created by the migration runner itself.

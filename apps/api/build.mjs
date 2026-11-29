@@ -1,5 +1,6 @@
 /**
- * Production build: bundles the API into dist/server.js and dist/migrate.js.
+ * Production build: bundles the API into dist/server.js, dist/migrate.js and
+ * dist/users.js (staff account CLI).
  *
  * Our own source and the @velluto/* workspace packages (published as TypeScript
  * source) are inlined. npm dependencies stay external and load from node_modules.
@@ -24,7 +25,7 @@ const externalizeNpmPackages = {
 await rm(new URL('./dist', import.meta.url), { recursive: true, force: true });
 await build({
   absWorkingDir: root,
-  entryPoints: { server: 'src/server.ts', migrate: 'src/db/cli.ts' },
+  entryPoints: { server: 'src/server.ts', migrate: 'src/db/cli.ts', users: 'src/cli/users.ts' },
   outdir: 'dist',
   bundle: true,
   platform: 'node',

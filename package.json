@@ -23,6 +23,7 @@
     "db:migrate": "npm run db:migrate -w @velluto/api",
     "db:status": "npm run db:status -w @velluto/api",
     "db:new": "npm run db:new -w @velluto/api --",
+    "users": "npm run users -w @velluto/api --",
     "images": "npm run images -w @velluto/web",
     "sitemap": "npm run sitemap -w @velluto/web"
   },
