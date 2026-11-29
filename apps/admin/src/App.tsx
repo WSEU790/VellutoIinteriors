@@ -12,6 +12,9 @@ import SetupPage from './pages/auth/SetupPage';
 import AuditPage from './pages/settings/AuditPage';
 import SettingsLayout from './pages/settings/SettingsLayout';
 import UsersPage from './pages/settings/UsersPage';
+import LeadsPage from './pages/leads/LeadsPage';
+import LeadPage from './pages/leads/LeadPage';
+import { CampaignsPage, MarketingLayout, MarketingReportPage, SourcesPage } from './pages/marketing/MarketingPages';
 
 function SettingsHome() {
   const { can } = useAuth();
@@ -53,6 +56,34 @@ export default function App() {
               </RequirePermission>
             }
           />
+        </Route>
+        <Route
+          path="leads"
+          element={
+            <RequirePermission permission="leads:read">
+              <LeadsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="leads/:id"
+          element={
+            <RequirePermission permission="leads:read">
+              <LeadPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="marketing"
+          element={
+            <RequirePermission permission="marketing:read">
+              <MarketingLayout />
+            </RequirePermission>
+          }
+        >
+          <Route index element={<MarketingReportPage />} />
+          <Route path="campaigns" element={<CampaignsPage />} />
+          <Route path="sources" element={<SourcesPage />} />
         </Route>
         {modules
           .filter((m) => m.path && m.status === 'planned')

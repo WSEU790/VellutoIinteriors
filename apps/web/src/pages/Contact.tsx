@@ -4,6 +4,7 @@ import { Seo } from '../components/Seo';
 import { Reveal } from '../components/Reveal';
 import { site } from '../data/site';
 import { ApiError, submitLead } from '../lib/api';
+import { currentAttribution } from '../lib/attribution';
 import { ACCEPTED_IMAGE_TYPES, BUDGET_RANGES, LEAD_LIMITS, RENOVATION_TYPES, TIMELINES } from '@velluto/shared';
 import { breadcrumbSchema } from '../lib/schema';
 
@@ -100,6 +101,7 @@ export default function Contact() {
     const fd = new FormData();
     (Object.keys(fields) as (keyof Fields)[]).forEach((k) => fd.append(k, String(fields[k])));
     files.forEach((f) => fd.append('images', f));
+    fd.append('attribution', JSON.stringify(currentAttribution()));
     try {
       const res = await submitLead(fd);
       setReference(res.id);

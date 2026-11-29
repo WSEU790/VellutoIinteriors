@@ -299,6 +299,11 @@ describe.skipIf(!TEST_DATABASE_URL)('leads and marketing (PostgreSQL)', () => {
       await people.sales!.agent.post('/api/marketing/sources').send({ name: 'Nope' }).expect(403);
       await people.books!.agent.post('/api/marketing/campaigns').send({ name: 'Nope' }).expect(403);
       await people.field!.agent.get('/api/marketing/report').expect(403);
+      // Lead readers may list sources and campaigns (to show and filter leads), not the report.
+      await people.pm!.agent.get('/api/marketing/sources').expect(200);
+      await people.pm!.agent.get('/api/marketing/campaigns').expect(200);
+      await people.pm!.agent.get('/api/marketing/report').expect(403);
+      await people.field!.agent.get('/api/marketing/sources').expect(403);
     });
   });
 

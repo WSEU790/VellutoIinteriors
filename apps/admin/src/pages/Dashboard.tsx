@@ -4,13 +4,14 @@ import { modules } from '../modules';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPanel } from '../components/StatusPanel';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { useSession } from '../auth/AuthProvider';
+import { useAuth, useSession } from '../auth/AuthProvider';
+import { LeadsCard } from '../components/LeadsCard';
 
 const IN_PLACE = [
-  'One API and one PostgreSQL database shared by the website and this dashboard',
   'Staff sign-in with roles, invitation links and an audit log',
+  'Lead inbox and marketing reports for owners, administrators and sales',
   'Versioned database migrations and a nightly backup job for the server',
-  'Website consultation requests keep arriving exactly as before',
+  'Website consultation requests flow straight into the CRM',
 ];
 
 function greeting(date = new Date()): string {
@@ -21,6 +22,7 @@ function greeting(date = new Date()): string {
 export default function Dashboard() {
   useDocumentTitle('Dashboard');
   const { user } = useSession();
+  const { can } = useAuth();
   const roadmap = modules.filter((m) => m.path).sort((a, b) => a.milestone - b.milestone || a.number - b.number);
 
   return (
@@ -30,14 +32,15 @@ export default function Dashboard() {
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-3">
+        {can('leads:read') ? <LeadsCard /> : (
         <section className="card relative overflow-hidden p-5 sm:p-7 lg:col-span-2" aria-labelledby="foundation-heading">
           <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-teal-600/10 blur-3xl" aria-hidden="true" />
-          <span className="badge-teal">Milestones 1–2 complete</span>
+          <span className="badge-teal">Milestones 1–3 complete</span>
           <h2 id="foundation-heading" className="mt-4 font-display text-[1.75rem] font-light leading-tight text-ivory">
-            Foundation and staff access are in place
+            Your account is ready
           </h2>
           <p className="mt-2 max-w-xl text-ivory-muted">
-            Business modules arrive one milestone at a time, and each one below shows when. Next up: the lead inbox (Milestone 3).
+            Business modules arrive one milestone at a time, and each one below shows when. Ask an owner if you need access to something you can't see.
           </p>
           <ul className="mt-6 grid gap-3 sm:grid-cols-2">
             {IN_PLACE.map((item) => (
@@ -48,6 +51,7 @@ export default function Dashboard() {
             ))}
           </ul>
         </section>
+        )}
 
         <StatusPanel />
       </div>

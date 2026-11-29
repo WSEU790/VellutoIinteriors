@@ -68,6 +68,15 @@ export function requirePermission(permission: Permission): RequestHandler {
   };
 }
 
+/** Allows the request if the user has at least one of the permissions. */
+export function requireAnyPermission(...permissions: Permission[]): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.auth) return next(new HttpError(401, 'Please sign in.'));
+    if (!permissions.some((p) => hasPermission(req.auth!.user.role, p))) return next(new HttpError(403, "You don't have permission to do that."));
+    next();
+  };
+}
+
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function originOf(url: string | undefined): string | undefined {

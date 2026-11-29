@@ -1,8 +1,11 @@
 import { NavLink } from 'react-router-dom';
+import { useAuth } from '../auth/AuthProvider';
 import { MODULE_GROUPS, modules } from '../modules';
 import { BrandMark } from './BrandMark';
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { can } = useAuth();
+  const visible = modules.filter((m) => !m.permission || can(m.permission));
   return (
     <div className="flex h-full flex-col bg-onyx-950">
       <div className="flex h-16 shrink-0 items-center border-b border-white/[0.06] px-5">
@@ -12,7 +15,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-5">
         {MODULE_GROUPS.map((group) => {
-          const items = modules.filter((m) => m.group === group);
+          const items = visible.filter((m) => m.group === group);
+          if (!items.length) return null;
           return (
             <div key={group} className="mb-5 last:mb-0">
               <p className="mb-1.5 px-3 text-[0.62rem] font-semibold uppercase tracking-[0.22em] text-ivory-dim">{group}</p>
@@ -37,7 +41,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="shrink-0 border-t border-white/[0.06] px-5 py-4 text-[0.72rem] leading-snug text-ivory-dim">
         <p className="text-ivory-muted">Velluto Interiors LLC</p>
-        <p>Milestone 2 · Identity &amp; access</p>
+        <p>Milestone 3 · Leads &amp; marketing</p>
       </div>
     </div>
   );

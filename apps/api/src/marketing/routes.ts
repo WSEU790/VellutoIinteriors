@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { noStore, requestMeta, requirePermission } from '../identity/http.js';
+import { noStore, requestMeta, requireAnyPermission, requirePermission } from '../identity/http.js';
 import { HttpError } from '../middleware/errors.js';
 import { handle, parse } from '../middleware/validate.js';
 import type { MarketingService } from './service.js';
@@ -55,7 +55,9 @@ export function marketingRouter(marketing: MarketingService) {
   router.use(noStore());
   router.param('id', (_req, _res, next, id: string) => next(UUID.test(id) ? undefined : new HttpError(404, 'Not found.')));
 
-  router.get('/sources', requirePermission('marketing:read'), handle(async (_req, res) => res.json({ items: await marketing.listSources() })));
+  // Lead readers need source and campaign names to show and filter leads.
+  const canListAttribution = requireAnyPermission('marketing:read', 'leads:read');
+  router.get('/sources', canListAttribution, handle(async (_req, res) => res.json({ items: await marketing.listSources() })));
   router.post(
     '/sources',
     requirePermission('marketing:manage'),
@@ -67,7 +69,7 @@ export function marketingRouter(marketing: MarketingService) {
     handle(async (req, res) => res.json(await marketing.updateSource(req.auth!, req.params.id!, parse(sourceUpdate, req.body), requestMeta(req)))),
   );
 
-  router.get('/campaigns', requirePermission('marketing:read'), handle(async (_req, res) => res.json({ items: await marketing.listCampaigns() })));
+  router.get('/campaigns', canListAttribution, handle(async (_req, res) => res.json({ items: await marketing.listCampaigns() })));
   router.post(
     '/campaigns',
     requirePermission('marketing:manage'),

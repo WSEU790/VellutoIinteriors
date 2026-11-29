@@ -1,6 +1,6 @@
 {
   "name": "@velluto/admin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Velluto Growth Engine CRM dashboard (staff only), served at /admin.",
   "type": "module",

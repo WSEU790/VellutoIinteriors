@@ -1,6 +1,6 @@
 {
   "name": "@velluto/shared",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Isomorphic TypeScript shared by the website, the dashboard and the API: form options, limits and API contracts. No Node or DOM APIs.",
   "type": "module",

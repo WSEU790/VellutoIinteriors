@@ -14,6 +14,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import type { Permission } from '@velluto/shared';
 
 /**
  * The dashboard's module registry: one entry per business module, in the
@@ -39,6 +40,8 @@ export interface ModuleDef {
   /** Roadmap milestone that delivers the module (docs/ROADMAP.md). */
   milestone: number;
   status: 'planned' | 'available';
+  /** Hidden from navigation for roles without this permission. */
+  permission?: Permission;
 }
 
 export const modules: ModuleDef[] = [
@@ -71,10 +74,11 @@ export const modules: ModuleDef[] = [
       'Website consultation requests arrive automatically, photos included',
       'Status, owner, next follow-up and a full activity history',
       'Source and campaign recorded on every lead',
-      'Convert a qualified lead into a customer and opportunity in one step',
+      'Convert a qualified lead into a customer and opportunity (with Customers, Milestone 4)',
     ],
     milestone: 3,
-    status: 'planned',
+    status: 'available',
+    permission: 'leads:read',
   },
   {
     number: 3,
@@ -218,11 +222,12 @@ export const modules: ModuleDef[] = [
     summary: 'Know which channels bring the best clients.',
     capabilities: [
       'Lead sources: website, referral, Instagram, Google, showroom, repeat client',
-      'Campaign tracking',
+      'Campaigns with spend, tracked automatically from website links',
       'Cost per lead and return on marketing spend',
     ],
     milestone: 3,
-    status: 'planned',
+    status: 'available',
+    permission: 'marketing:read',
   },
   {
     number: 12,
