@@ -10,7 +10,7 @@ The repository holds three applications that share **one API and one PostgreSQL 
 | `apps/admin` | Private CRM dashboard for staff | http://localhost:5174/admin/ | `https://your-domain/admin/` |
 | `apps/api` | REST API and the only backend (Node.js, Express, PostgreSQL) | http://localhost:3001/api/health | `https://your-domain/api/…` |
 
-**Status: Milestones 1–3 are complete.**
+**Status: Milestones 1–4 are complete.**
 
 - **Foundation:** the API, migrations, health checks, logging, backups and tests.
 - **Identity and access:** staff sign-in, roles, invitations and the audit log.
@@ -18,6 +18,10 @@ The repository holds three applications that share **one API and one PostgreSQL 
   - a lead inbox fed straight from the website form, with photos and campaign attribution
   - timelines, owners and follow-ups
   - lead sources and campaigns, with a cost-per-lead and return report
+- **Customers and properties:**
+  - one record per client (C-1001…), with their properties, maintenance plans and every linked lead
+  - one-step lead conversion that finds repeat clients by email or phone
+  - a combined history of the customer's and their leads' activity
 
 The remaining CRM modules follow milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -187,6 +191,7 @@ The platform runs on a Linux VPS the business owns: Nginx in front of one Node.j
 - [Roadmap](docs/ROADMAP.md): milestones and the order modules are built in
 - [Identity and access](docs/IDENTITY_ACCESS.md): sign-in, roles, permissions, sessions and the audit log
 - [Leads and lead sources](docs/LEADS.md): the lead lifecycle, attribution, campaigns and the marketing report
+- [Customers and properties](docs/CUSTOMERS.md): customer records, properties, lead conversion and the combined history
 - [Schema changelog](db/SCHEMA_CHANGELOG.md): every database change and how to make one
 - [Deployment](docs/DEPLOYMENT.md): VPS setup, updates, backups and restores
 - [CRM integration](docs/CRM_INTEGRATION.md): the lead webhook, campaign tracking links and importing older leads

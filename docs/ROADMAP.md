@@ -7,7 +7,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 1 | **Foundation**: monorepo, API skeleton, PostgreSQL and migrations, health checks, logging, dashboard shell, tests, backups, Windows setup | — | ✅ Done |
 | 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI ([design](IDENTITY_ACCESS.md)) | 13 Settings and User Management (users) | ✅ Done |
 | 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution ([design](LEADS.md)) | 2 Lead Management · 11 Marketing and Lead Sources | ✅ Done |
-| 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline ([design](CUSTOMERS.md)) | 3 Customer Management | In progress |
+| 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline ([design](CUSTOMERS.md)) | 3 Customer Management | ✅ Done |
 | 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons | 4 Sales Pipeline | Planned |
 | 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance | 5 Estimates and Proposals | Planned |
 | 7 | **Projects**: projects from accepted proposals, phases and milestones, status and completion tracking | 6 Project Management | Planned |
@@ -19,6 +19,28 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 4: Customers and properties (complete)
+
+Delivered (design: [CUSTOMERS.md](CUSTOMERS.md)):
+
+- migration `0004`: `customers` (numbered from C-1001), `properties` with maintenance plans, an append-only customer timeline, and links from leads to the customer and property they became
+- two permissions, `customers:read` and `customers:write`. Field crew get neither until projects arrive; bookkeepers can read.
+- customer list:
+  - search by name, company, email, phone digits, address or C-number
+  - active, archived and maintenance-plan filters, sorting and paging
+- New customer form that warns about likely duplicates while you type
+- customer page:
+  - tap-to-call, text and email
+  - contact details and the account owner
+  - properties with map links, access notes, maintenance plans, a primary property, and archive or restore
+  - linked leads, possible duplicates, and one combined history with call, note, email and meeting logging
+- lead conversion from the lead page:
+  - suggests itself once a lead is won
+  - offers existing customers with the same email or phone, with their primary property pre-selected
+  - otherwise creates a customer prefilled from the lead, reading city, state and ZIP out of its location
+  - the lead's source and owner carry over
+- API validation errors for nested fields are now keyed by path (`property.postalCode`), so forms can show them next to the right field
 
 ## Milestone 3: Leads and lead sources (complete)
 
@@ -82,4 +104,5 @@ Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
 - **Off-site backups.** Choose where nightly backups are copied (a second VPS, a NAS or an object store). See [DEPLOYMENT.md](DEPLOYMENT.md#backups).
 - **Session lengths.** Sessions end after 12 idle hours and 7 days at most (configurable). Confirm these suit staff who work from phones on site.
 - **Role responsibilities.** Each role's access to the business modules is settled as each module is built. Confirm who should be an owner and who an administrator.
+- **Customer merging and unlinking.** Possible duplicate customers are flagged, but not merged. A lead linked to the wrong customer can't be unlinked from the dashboard yet. Say if either is needed before Milestone 5.
 - **Invitation delivery.** Until email arrives (Milestone 11), invite and reset links are shared by hand. Decide on the business's sending address before then.

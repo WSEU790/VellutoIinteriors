@@ -55,6 +55,12 @@ Re-running the script is safe and is how you update. Each run:
 
 It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
 
+### Upgrading to Milestone 4 (customers and properties)
+
+Re-running the script takes the usual backup, then applies migration `0004_customers`. It adds new tables and two empty columns to `leads`, and changes no existing data. Existing sessions stay valid. Nothing in `.env` changes.
+
+Afterwards, check staff roles: sales and project managers can create and edit customers, bookkeepers can view them, and field crew can't see them. See [CUSTOMERS.md](CUSTOMERS.md#permissions).
+
 ### Upgrading to Milestone 3 (leads and marketing)
 
 Re-running the script takes the usual backup, then applies migration `0003_leads_and_sources`. The migration converts existing leads in place: notes become timeline entries, estimates move to whole cents, and every lead gets the **Website** source. It locks the `leads` table for a moment while it runs. Then:

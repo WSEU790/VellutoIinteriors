@@ -57,6 +57,7 @@ Merging two existing customers is **not** in this milestone. Possible duplicates
 | --- | --- | --- |
 | `GET /api/customers` | `customers:read` | List with search (name, company, email, phone digits, address), status and maintenance-plan filters, and paging |
 | `GET /api/customers/matches?email=&phone=` | `customers:read` | Existing customers with that email or phone (for conversion and new-customer checks) |
+| `GET /api/customers/owners` | `customers:read` | People who can own a customer account (roles with `customers:write`) |
 | `POST /api/customers` | `customers:write` | Create, optionally with a first property and a note |
 | `GET /api/customers/:id` | `customers:read` | The customer, properties, linked leads, combined history and possible duplicates |
 | `PATCH /api/customers/:id` | `customers:write` | Edit details, change the owner, archive or restore |
@@ -66,6 +67,19 @@ Merging two existing customers is **not** in this milestone. Possible duplicates
 | `POST /api/leads/:id/convert` | `leads:write` + `customers:write` | Link the lead to a new or existing customer, and optionally a property |
 
 **Combined history:** the customer's own activities plus every activity of its linked leads, newest first. Each entry is labelled with the lead it came from.
+
+### Rules the API enforces
+
+- **Matching:** emails match ignoring case; phone numbers match on their last ten digits, so `+1 (561) 555-0123` and `561.555.0123` agree. Fewer than seven digits never match.
+- **Business customers** need a business name. `name` is then the contact person.
+- **Primary property:** a customer's first property becomes primary unless told otherwise. Making another primary clears the old one. Archiving the primary hands it to the oldest remaining property.
+- **Conversion:**
+  - A lead links to one customer, once. A second attempt answers `409` and names the customer.
+  - It can't be linked to an archived customer, or to another customer's property.
+  - A new customer takes the lead's source. Its owner is the lead's owner if they can still own customers; otherwise it is the person converting.
+  - Everything happens in one transaction: if any part is refused, nothing is saved.
+- **Validation errors** for nested fields are keyed by path, for example `property.postalCode` or `customer.email`.
+- **History** returns the newest 500 entries.
 
 ## Dashboard
 

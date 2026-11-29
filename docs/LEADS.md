@@ -20,7 +20,7 @@ The existing statuses stay the same, so there is no retraining and no data rewri
 | `contacted` | First contact made | ✓ |
 | `consultation_scheduled` | Site visit or showroom consultation booked | ✓ |
 | `estimate_sent` | Estimate or proposal delivered | ✓ |
-| `won` | Signed: becomes a customer and project when those modules arrive (Milestones 4–7) | |
+| `won` | Signed. The lead page then suggests converting it to a customer ([CUSTOMERS.md](CUSTOMERS.md)); projects follow in Milestone 7 | |
 | `lost` | Did not proceed; **a reason is required** (price, timing, chose competitor, out of area, no response, other) | |
 | `archived` | Spam, duplicates, tests: kept for the record, excluded from reports | |
 
@@ -117,6 +117,7 @@ Leads are never deleted through the dashboard; they are archived. Photos stay in
 - **Lead Management:**
   - an inbox with status tabs and counts, filters (Mine, Unassigned, Follow-up due), search, and a mobile-friendly list
   - a lead page with tap-to-call and email links, photos, status and owner controls, follow-up date, attribution, possible duplicates, and the timeline with a quick log form
+  - a Customer card on the lead page that links to the customer, or converts the lead (from Milestone 4; see [CUSTOMERS.md](CUSTOMERS.md#converting-a-lead))
   - a "New lead" form
 - **Marketing & Lead Sources:** the report, plus source and campaign management, including campaign links ready to copy.
 - **Dashboard home:** a leads card (new, unassigned, follow-ups due today or overdue).
