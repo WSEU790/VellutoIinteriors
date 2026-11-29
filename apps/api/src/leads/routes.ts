@@ -4,12 +4,14 @@ import { noStore, requirePermission } from '../identity/http.js';
 import { HttpError } from '../middleware/errors.js';
 import { handle, parse } from '../middleware/validate.js';
 import { activitySchema, leadUpdateSchema, listQuerySchema, manualLeadSchema } from './schemas.js';
+import { convertLeadSchema } from '../customers/schemas.js';
+import type { CustomerService } from '../customers/service.js';
 import type { LeadService } from './service.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Staff lead endpoints under /api/leads (signed in; see docs/LEADS.md). */
-export function staffLeadsRouter(leads: LeadService) {
+export function staffLeadsRouter(leads: LeadService, customers: CustomerService) {
   const router = Router();
   router.use(noStore());
 
@@ -69,6 +71,16 @@ export function staffLeadsRouter(leads: LeadService) {
     requirePermission('leads:write'),
     handle(async (req, res) => {
       res.status(201).json(await leads.logActivity(req.auth!, req.params.id!, parse(activitySchema, req.body)));
+    }),
+  );
+
+  // Link the lead to a new or existing customer (docs/CUSTOMERS.md).
+  router.post(
+    '/:id/convert',
+    requirePermission('leads:write'),
+    requirePermission('customers:write'),
+    handle(async (req, res) => {
+      res.json(await customers.convertLead(req.auth!, req.params.id!, parse(convertLeadSchema, req.body)));
     }),
   );
 

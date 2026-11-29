@@ -9,6 +9,7 @@ import { logger } from './lib/logger.js';
 import { apiPackage } from './lib/paths.js';
 import { createDatabaseProbe, createPool } from './db/pool.js';
 import { getMigrationStatus } from './db/migrator.js';
+import { CustomerService } from './customers/service.js';
 import { LeadService } from './leads/service.js';
 import { MarketingService } from './marketing/service.js';
 import { createNotifiers } from './notifications/notifier.js';
@@ -76,12 +77,14 @@ async function main() {
   });
 
   const { version } = apiPackage();
+  const leads = new LeadService(pool, { storageDir: config.storageDir, timeZone: config.businessTimeZone });
   const app = createApp({
     config,
     logger,
     probeDatabase: createDatabaseProbe(pool, logger),
-    leads: new LeadService(pool, { storageDir: config.storageDir, timeZone: config.businessTimeZone }),
+    leads,
     marketing: new MarketingService(pool, { timeZone: config.businessTimeZone }),
+    customers: new CustomerService(pool, leads),
     notifiers: createNotifiers(),
     identity,
     version,

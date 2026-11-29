@@ -11,6 +11,7 @@ import {
   type LeadSummary,
   type LostReason,
 } from '@velluto/shared';
+import { formatAddress } from '@velluto/shared';
 import type { Queryable } from '../db/transaction.js';
 import type { LeadListQuery } from './schemas.js';
 
@@ -50,6 +51,15 @@ export interface LeadRow {
   owner_name: string | null;
   created_by: string | null;
   created_by_name: string | null;
+  customer_id: string | null;
+  customer_number: number | null;
+  customer_name: string | null;
+  property_id: string | null;
+  property_line1: string | null;
+  property_line2: string | null;
+  property_city: string | null;
+  property_state: string | null;
+  property_postal: string | null;
 }
 
 /** Lead with joins; `extra` adds leading columns (e.g. a window count). */
@@ -60,12 +70,17 @@ const selectLead = (extra = '') => `
          l.source_id, s.key AS source_key, s.name AS source_name,
          l.campaign_id, c.name AS campaign_name,
          l.owner_user_id, o.full_name AS owner_name,
-         l.created_by, cb.full_name AS created_by_name
+         l.created_by, cb.full_name AS created_by_name,
+         l.customer_id, cu.number AS customer_number, cu.name AS customer_name,
+         l.property_id, pr.address_line1 AS property_line1, pr.address_line2 AS property_line2, pr.city AS property_city,
+         pr.state AS property_state, pr.postal_code AS property_postal
     FROM leads l
     JOIN lead_sources s ON s.id = l.source_id
     LEFT JOIN campaigns c ON c.id = l.campaign_id
     LEFT JOIN users o ON o.id = l.owner_user_id
-    LEFT JOIN users cb ON cb.id = l.created_by`;
+    LEFT JOIN users cb ON cb.id = l.created_by
+    LEFT JOIN customers cu ON cu.id = l.customer_id
+    LEFT JOIN properties pr ON pr.id = l.property_id`;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
@@ -102,6 +117,19 @@ export function toDetail(r: LeadRow): LeadDetail {
     attachments: r.attachments.map(({ id, originalName, mimeType, size }) => ({ id, originalName, mimeType, size })),
     attribution: r.attribution,
     createdBy: r.created_by ? { id: r.created_by, fullName: r.created_by_name ?? '' } : null,
+    customer: r.customer_id ? { id: r.customer_id, number: r.customer_number!, name: r.customer_name ?? '' } : null,
+    property: r.property_id
+      ? {
+          id: r.property_id,
+          address: formatAddress({
+            addressLine1: r.property_line1 ?? '',
+            addressLine2: r.property_line2,
+            city: r.property_city ?? '',
+            state: r.property_state ?? '',
+            postalCode: r.property_postal,
+          }),
+        }
+      : null,
   };
 }
 

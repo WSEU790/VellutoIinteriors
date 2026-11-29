@@ -31,7 +31,7 @@ export const LOST_REASON_LABELS: Record<LostReason, string> = {
   other: 'Other',
 };
 
-export const LEAD_ACTIVITY_KINDS = ['created', 'note', 'call', 'email', 'meeting', 'status_changed', 'assigned', 'updated'] as const;
+export const LEAD_ACTIVITY_KINDS = ['created', 'note', 'call', 'email', 'meeting', 'status_changed', 'assigned', 'updated', 'converted'] as const;
 export type LeadActivityKind = (typeof LEAD_ACTIVITY_KINDS)[number];
 /** Kinds staff log by hand; the others are recorded automatically. */
 export const LOGGABLE_ACTIVITY_KINDS = ['note', 'call', 'email', 'meeting'] as const satisfies readonly LeadActivityKind[];
@@ -82,6 +82,10 @@ export interface LeadListItem {
 
 export interface LeadDetail extends LeadListItem {
   updatedAt: string;
+  /** The customer this lead became, once converted. */
+  customer: { id: string; number: number; name: string } | null;
+  /** The customer's property the work is for, if chosen. */
+  property: { id: string; address: string } | null;
   timeline: string | null;
   description: string | null;
   consentAt: string | null;

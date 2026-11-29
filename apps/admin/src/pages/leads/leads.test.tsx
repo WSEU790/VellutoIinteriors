@@ -48,6 +48,8 @@ function detail(over: Partial<LeadDetailResponse['lead']> = {}): LeadDetailRespo
       attachments: [{ id: '22222222-2222-4222-8222-222222222222', originalName: 'kitchen.jpg', mimeType: 'image/jpeg', size: 1000 }],
       attribution: { utm_source: 'google', landing_page: '/services' },
       createdBy: null,
+      customer: null,
+      property: null,
       ...over,
     },
     activities: [

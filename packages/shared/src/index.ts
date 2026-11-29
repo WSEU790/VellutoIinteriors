@@ -9,3 +9,4 @@ export * from './api/errors.js';
 export * from './api/health.js';
 export * from './auth.js';
 export * from './leads.js';
+export * from './customers.js';

@@ -5,6 +5,7 @@ import { createApp, type AppDeps } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config/env.js';
 import type { LeadNotifier } from '../src/notifications/notifier.js';
 import { IdentityService } from '../src/identity/service.js';
+import { CustomerService } from '../src/customers/service.js';
 import { LeadService, type LeadWebhookPayload } from '../src/leads/service.js';
 import { MarketingService } from '../src/marketing/service.js';
 
@@ -37,10 +38,12 @@ export function identityFor(pool: pg.Pool, config = testConfig()) {
 
 /** Every service, backed by one pool (a real test database, or none). */
 export function servicesFor(pool: pg.Pool, config = testConfig()) {
+  const leads = new LeadService(pool, { storageDir: config.storageDir, timeZone: config.businessTimeZone });
   return {
     identity: identityFor(pool, config),
-    leads: new LeadService(pool, { storageDir: config.storageDir, timeZone: config.businessTimeZone }),
+    leads,
     marketing: new MarketingService(pool, { timeZone: config.businessTimeZone }),
+    customers: new CustomerService(pool, leads),
   };
 }
 

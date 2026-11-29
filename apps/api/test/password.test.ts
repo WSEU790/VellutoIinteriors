@@ -83,4 +83,15 @@ describe('roles and permissions', () => {
     expect(hasPermission('bookkeeper', 'marketing:read')).toBe(true);
     expect(hasPermission(null, 'users:read')).toBe(false);
   });
+
+  it('matches the customer permission table in docs/CUSTOMERS.md', () => {
+    const read = { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: true } as const;
+    const write = { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: false } as const;
+    for (const role of ROLES) {
+      expect(hasPermission(role, 'customers:read'), role).toBe(read[role]);
+      expect(hasPermission(role, 'customers:write'), role).toBe(write[role]);
+      // Anyone who can change customers can also see them.
+      if (hasPermission(role, 'customers:write')) expect(hasPermission(role, 'customers:read')).toBe(true);
+    }
+  });
 });

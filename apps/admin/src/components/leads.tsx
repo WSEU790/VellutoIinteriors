@@ -1,5 +1,5 @@
-import { CalendarClock, CirclePlus, Mail, MessageSquareText, Pencil, Phone, Sparkles, UserRoundCheck, Users, type LucideIcon } from 'lucide-react';
-import { LEAD_STATUS_INFO, LOST_REASON_LABELS, type LeadActivity, type LeadStatus, type LostReason } from '@velluto/shared';
+import { CalendarClock, CirclePlus, Handshake, Mail, MessageSquareText, Pencil, Phone, Sparkles, UserRoundCheck, Users, type LucideIcon } from 'lucide-react';
+import { customerNumber, LEAD_STATUS_INFO, LOST_REASON_LABELS, type LeadActivity, type LeadStatus, type LostReason } from '@velluto/shared';
 import { followUpState, formatDate, formatMoney } from '../lib/format';
 
 const STATUS_BADGE: Record<LeadStatus, string> = {
@@ -70,6 +70,7 @@ const KIND: Record<LeadActivity['kind'], { icon: LucideIcon; label: string }> = 
   status_changed: { icon: CirclePlus, label: 'Status changed' },
   assigned: { icon: UserRoundCheck, label: 'Owner changed' },
   updated: { icon: Pencil, label: 'Details updated' },
+  converted: { icon: Handshake, label: 'Converted to customer' },
 };
 
 /** One line of the lead timeline, in plain language. */
@@ -99,7 +100,17 @@ export function describeActivity(a: LeadActivity): { icon: LucideIcon; title: st
         ),
       };
     }
+    case 'converted': {
+      const number = typeof d.customerNumber === 'number' ? ` ${customerNumber(d.customerNumber)}` : '';
+      return {
+        icon: KIND.converted.icon,
+        title: d.newCustomer ? `Converted to new customer${number}` : `Linked to existing customer${number}`,
+        lines: typeof d.address === 'string' ? [`Property: ${d.address}`] : [],
+      };
+    }
     default:
-      return { icon: KIND[a.kind].icon, title: KIND[a.kind].label, lines: a.body ? [a.body] : [] };
+      // Unknown kinds (recorded by a newer version) still render.
+      const kind = KIND[a.kind] ?? { icon: CirclePlus, label: String(a.kind) };
+      return { icon: kind.icon, title: kind.label, lines: a.body ? [a.body] : [] };
   }
 }

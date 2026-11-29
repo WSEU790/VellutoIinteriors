@@ -25,16 +25,18 @@ export const PERMISSIONS = [
   'leads:write',
   'marketing:read',
   'marketing:manage',
+  'customers:read',
+  'customers:write',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
   admin: PERMISSIONS,
-  sales: ['leads:read', 'leads:write', 'marketing:read'],
-  project_manager: ['leads:read'],
+  sales: ['leads:read', 'leads:write', 'marketing:read', 'customers:read', 'customers:write'],
+  project_manager: ['leads:read', 'customers:read', 'customers:write'],
   field: [],
-  bookkeeper: ['marketing:read'],
+  bookkeeper: ['marketing:read', 'customers:read'],
 };
 
 export function permissionsFor(role: Role): Permission[] {

@@ -6,6 +6,8 @@ import cors from 'cors';
 import type { DependencyCheck } from '@velluto/shared';
 import type { Config } from './config/env.js';
 import type { Logger } from './lib/logger.js';
+import type { CustomerService } from './customers/service.js';
+import { customersRouter } from './customers/routes.js';
 import type { LeadService } from './leads/service.js';
 import type { MarketingService } from './marketing/service.js';
 import { marketingRouter } from './marketing/routes.js';
@@ -26,6 +28,7 @@ export interface AppDeps {
   probeDatabase: () => Promise<DependencyCheck>;
   leads: LeadService;
   marketing: MarketingService;
+  customers: CustomerService;
   notifiers: LeadNotifier[];
   identity: IdentityService;
   /** Override sign-in rate limits (tests only; production uses the defaults). */
@@ -117,7 +120,8 @@ export function createApp(deps: AppDeps): Express {
   // Staff endpoints: cookie sessions, CSRF checks, permission checks per route.
   const session = loadSession(deps.identity, config.session);
   const csrf = protectMutations(config.corsOrigins);
-  app.use('/api/leads', csrf, session, staffLeadsRouter(deps.leads));
+  app.use('/api/leads', csrf, session, staffLeadsRouter(deps.leads, deps.customers));
+  app.use('/api/customers', csrf, session, customersRouter(deps.customers));
   app.use('/api/marketing', csrf, session, marketingRouter(deps.marketing));
   app.use('/api/auth', csrf, session, authRouter(deps.identity, config.session, deps.authRateLimits));
   app.use('/api/users', csrf, session, usersRouter(deps.identity));
