@@ -20,6 +20,34 @@ Rules:
 
 ---
 
+## 0004_customers (Milestone 4, 2026-11-29)
+
+**What:**
+
+- **`customers`:**
+  - number from 1001 (shown as `C-1001`); kind (individual or business); name and company
+  - email (stored lower-case), phone with a generated `phone_digits`, and a secondary phone
+  - preferred contact, billing address, status (`active`/`archived`), account owner and original lead source
+  - an email or a phone is required
+- **`properties`:**
+  - label, address (state defaults to `FL`, ZIP validated) and access notes
+  - maintenance plan and start date; primary and archived flags
+  - at most one primary per customer (unique partial index), and a primary can't be archived
+- **`customer_activities`:** append-only timeline; `UPDATE` is rejected by the `reject_row_update()` trigger from 0003.
+- **`leads`:** adds `customer_id` and `property_id`.
+- **`lead_activities.kind`:** now also allows `converted`. The check constraint was dropped and recreated with one extra value.
+
+**Why:** customer management and lead conversion. Design: [docs/CUSTOMERS.md](../docs/CUSTOMERS.md).
+
+**Impact:**
+
+- Adds new tables plus two empty, nullable columns on `leads`.
+- Recreating the `lead_activities` check scans that table once, which is quick.
+- No existing data changes.
+- Customers and properties use `ON DELETE RESTRICT`: archive them, never delete them.
+
+---
+
 ## 0003_leads_and_sources (Milestone 3, 2026-11-29)
 
 **What:**

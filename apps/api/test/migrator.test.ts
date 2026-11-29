@@ -233,6 +233,29 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     expect(cols).toEqual([]);
   });
 
+  it('upgrades a Milestone 3 database with leads through 0004, keeping leads and allowing conversion entries', async () => {
+    const pool = poolFor();
+    const m3 = await fixtures({});
+    for (const f of ['0001_baseline_leads.sql', '0002_identity_access.sql', '0003_leads_and_sources.sql']) {
+      await writeFile(path.join(m3, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m3);
+    await pool.query(`
+      INSERT INTO leads (id, name, email, source_id, status)
+      VALUES ('11111111-1111-4111-8111-111111111111', 'Ana Lopez', 'ana@example.com', (SELECT id FROM lead_sources WHERE key = 'referral'), 'won')`);
+    await pool.query(`INSERT INTO lead_activities (lead_id, kind) VALUES ('11111111-1111-4111-8111-111111111111', 'created')`);
+    await expect(pool.query(`INSERT INTO lead_activities (lead_id, kind) VALUES ('11111111-1111-4111-8111-111111111111', 'converted')`)).rejects.toThrow(
+      /lead_activities_kind_check/,
+    );
+
+    await migrate(pool, REPO_MIGRATIONS);
+    const { rows } = await pool.query(`SELECT name, status, customer_id FROM leads`);
+    expect(rows).toEqual([{ name: 'Ana Lopez', status: 'won', customer_id: null }]);
+    await pool.query(`INSERT INTO lead_activities (lead_id, kind) VALUES ('11111111-1111-4111-8111-111111111111', 'converted')`);
+    const { rows: customer } = await pool.query(`INSERT INTO customers (name, email) VALUES ('Ana Lopez', 'ana@example.com') RETURNING number`);
+    expect(customer[0].number).toBe(1001);
+  });
+
   it('rolls back a failing migration completely and keeps earlier ones', async () => {
     const pool = poolFor();
     const dir = await fixtures({
