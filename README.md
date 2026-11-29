@@ -10,7 +10,7 @@ The repository holds three applications that share **one API and one PostgreSQL 
 | `apps/admin` | Private CRM dashboard for staff | http://localhost:5174/admin/ | `https://your-domain/admin/` |
 | `apps/api` | REST API and the only backend (Node.js, Express, PostgreSQL) | http://localhost:3001/api/health | `https://your-domain/api/…` |
 
-**Status: Milestone 1 (Foundation) is complete.** The monorepo, API, database migrations, health checks, logging, dashboard shell, tests and backups are in place. CRM modules are built milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md). Staff sign-in arrives in Milestone 2.
+**Status: Milestones 1 (Foundation) and 2 (Identity and access) are complete.** The monorepo, API, database migrations, health checks, logging, backups and tests are in place, along with staff sign-in, roles and permissions, invitations and the audit log. CRM modules are built milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -77,12 +77,22 @@ npm run dev
 This starts the API, the website and the dashboard together, with hot reload. Open:
 
 - Website: http://localhost:5173
-- Dashboard: http://localhost:5174/admin/ (the *System status* panel should show **All systems operational**)
+- Dashboard: http://localhost:5174/admin/ (shows the sign-in page; create your account in step 6. Once you're signed in, the *System status* panel should show **All systems operational**)
 - API health: http://localhost:3001/api/health
 
 Press `Ctrl+C` to stop all three.
 
-### 6. Check your work
+### 6. Create your owner account
+
+The dashboard requires sign-in. While `npm run dev` is running, open a **second** PowerShell window in the same folder:
+
+```powershell
+npm run users -- create-owner --email you@example.com --name "Your Name"
+```
+
+This prints a one-time link (`http://localhost:5174/admin/setup#token=…`). Open it, choose a password, and you're signed in as the owner. From then on, invite colleagues in **Settings & Users**. Each invite gives you a link to send them, and they choose their own password. Roles and permissions are explained in [docs/IDENTITY_ACCESS.md](docs/IDENTITY_ACCESS.md).
+
+### 7. Check your work
 
 ```powershell
 npm run typecheck   # strict TypeScript across all workspaces
@@ -108,6 +118,9 @@ npm start           # serves the built website, dashboard and API on http://loca
 | `npm run db:migrate` | Apply pending database migrations |
 | `npm run db:status` | List applied and pending migrations and any integrity problems |
 | `npm run db:new -- <name>` | Create the next migration file, e.g. `npm run db:new -- create_customers` |
+| `npm run users -- create-owner --email … --name "…"` | Create an owner account and print its one-time setup link |
+| `npm run users -- reset-link --email …` | Print a new setup or password-reset link for an account (recovery) |
+| `npm run users -- list` | List staff accounts, roles and status |
 | `npm run images` / `npm run sitemap` | Regenerate the website's sample illustrations or its sitemap and robots.txt |
 
 ## Repository layout
@@ -143,6 +156,8 @@ Every schema change is a numbered SQL file in `db/migrations/` plus an entry in 
 | Build stops with `NODE_ENV=development is set` | Remove that line from `.env`. It would make Vite produce slow development bundles. |
 | `Invalid environment configuration` | The message names each bad variable in `.env`. Fix them and restart. |
 | Dashboard shows *Degraded* | The API is running but cannot reach PostgreSQL. Check that the database is running and that `DATABASE_URL` is correct. |
+| A setup link says it is invalid or expired | Links work once and expire (72 hours for invites, 24 for resets), and creating a new link cancels the old one. Make a new one with `npm run users -- reset-link --email …`. |
+| `Too many attempts` when signing in | Each IP address gets 20 sign-in attempts per 15 minutes, and an account locks for 15 minutes after 5 wrong passwords. Wait, or restart `npm run dev` to reset the per-IP counter locally. |
 
 Line endings are handled automatically: `.gitattributes` keeps files LF-terminated on Windows too, which the server scripts and migration checksums rely on.
 
@@ -160,6 +175,7 @@ The platform runs on a Linux VPS the business owns: Nginx in front of one Node.j
 
 - [Architecture](docs/ARCHITECTURE.md): design, module boundaries, security and testing
 - [Roadmap](docs/ROADMAP.md): milestones and the order modules are built in
+- [Identity and access](docs/IDENTITY_ACCESS.md): sign-in, roles, permissions, sessions and the audit log
 - [Schema changelog](db/SCHEMA_CHANGELOG.md): every database change and how to make one
 - [Deployment](docs/DEPLOYMENT.md): VPS setup, updates, backups and restores
 - [CRM integration](docs/CRM_INTEGRATION.md): lead webhook and the interim lead API

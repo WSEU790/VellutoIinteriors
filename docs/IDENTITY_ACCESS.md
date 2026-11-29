@@ -46,7 +46,7 @@ Guard rails, enforced by the API:
 
 | Property | Value |
 | --- | --- |
-| Token | 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie. In production the cookie is `Secure` and `__Host-`-prefixed. |
+| Token | 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie. In production the cookie is `Secure` and `__Host-`-prefixed, so **sign-in requires HTTPS**. |
 | Storage | Only a SHA-256 hash of the token is stored (`sessions` table), so a copy of the database cannot be used to sign in. |
 | Lifetime | Ends after 12 hours without activity, and 7 days after sign-in regardless. Configurable with `SESSION_IDLE_HOURS` and `SESSION_MAX_DAYS`. |
 | Rotation | Every sign-in creates a fresh session and ends the one the browser had before. |

@@ -5,7 +5,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | # | Milestone | Modules | Status |
 | --- | --- | --- | --- |
 | 1 | **Foundation**: monorepo, API skeleton, PostgreSQL and migrations, health checks, logging, dashboard shell, tests, backups, Windows setup | — | ✅ Done |
-| 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI ([design](IDENTITY_ACCESS.md)) | 13 Settings and User Management (users) | In progress |
+| 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI ([design](IDENTITY_ACCESS.md)) | 13 Settings and User Management (users) | ✅ Done |
 | 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution | 2 Lead Management · 11 Marketing and Lead Sources | Planned |
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline | 3 Customer Management | Planned |
 | 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons | 4 Sales Pipeline | Planned |
@@ -19,6 +19,19 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 2: Identity and access (complete)
+
+Delivered (design: [IDENTITY_ACCESS.md](IDENTITY_ACCESS.md)):
+
+- migration `0002`: `users`, `sessions`, `user_tokens`, and an append-only `audit_events` table enforced by database triggers
+- six roles and a shared permission matrix (`users:read`, `users:manage`, `audit:read`), enforced by the API and mirrored in the dashboard
+- sign-in with cookie sessions that store only a token hash; idle and absolute expiry, rotation, and revocation that takes effect immediately
+- protection: scrypt password hashing, a NIST-style password policy, per-IP rate limits, account lockout, identical failure responses, CSRF checks
+- invitation and reset links (single use, kept in the URL fragment), so nobody sets another person's password
+- user management guard rails: admins can't touch owners, nobody changes their own role, the last owner can't be removed (race-safe)
+- dashboard: sign-in and set-password pages, route protection, user menu, Settings & Users (users, audit log), My account
+- server CLI `users create-owner | reset-link | list` for bootstrap and recovery
 
 ## Milestone 1: Foundation (complete)
 
@@ -41,4 +54,6 @@ Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
 - **Brand naming.** The platform uses *Velluto Interiors* and *Velluto Growth Engine*. Confirm whether "Designs By Julio" (DBJ) should appear anywhere, for example as a legal or trading name.
 - **Service list.** The website and its lead form don't yet offer pantry and laundry installations or property maintenance programmes. Update them with the lead module (Milestone 3).
 - **Off-site backups.** Choose where nightly backups are copied (a second VPS, a NAS or an object store). See [DEPLOYMENT.md](DEPLOYMENT.md#backups).
-- **Dashboard exposure.** `/admin/` holds no business data yet, and sign-in arrives in Milestone 2. Deploy Milestones 1 and 2 together, or accept a public read-only shell in between.
+- **Session lengths.** Sessions end after 12 idle hours and 7 days at most (configurable). Confirm these suit staff who work from phones on site.
+- **Role responsibilities.** Each role's access to the business modules is settled as each module is built. Confirm who should be an owner and who an administrator.
+- **Invitation delivery.** Until email arrives (Milestone 11), invite and reset links are shared by hand. Decide on the business's sending address before then.

@@ -35,6 +35,15 @@ velluto-backup.timer  ──►  nightly backup to /var/backups/velluto
    ```
 
 3. **Add your contact details.** Edit `/srv/velluto/app/.env` (`VITE_PUBLIC_PHONE`, `VITE_PUBLIC_EMAIL` and so on), then re-run the script.
+4. **Create the first owner account** (once HTTPS is working):
+
+   ```bash
+   sudo -u velluto node /srv/velluto/app/apps/api/dist/users.js create-owner --email you@your-domain.com --name "Your Name"
+   ```
+
+   This prints a one-time link (`https://your-domain.com/admin/setup#token=…`, valid for 72 hours). Open it to choose your password. Invite everyone else from **Settings & Users** in the dashboard.
+
+> **Sign-in requires HTTPS.** In production the session cookie is `Secure` (`__Host-` prefixed), so browsers only keep it over HTTPS. If the script skipped the certificate, fix DNS and re-run it before creating accounts.
 
 Re-running the script is safe and is how you update. Each run:
 
@@ -54,7 +63,7 @@ Servers set up by the earlier version of the script upgrade in place by re-runni
 - The service now starts `apps/api/dist/server.js`. The script rewrites the systemd unit.
 - `STATIC_DIR` in `.env` is no longer used. The app and the script warn about it, and the line can be deleted. Old build folders (`/srv/velluto/app/dist`, `server/dist`) are removed.
 - The nightly backup timer is installed.
-- The dashboard becomes reachable at `/admin/`. It holds no business data until the modules arrive, but staff sign-in only comes in Milestone 2. Consider deploying Milestones 1 and 2 together.
+- The dashboard becomes reachable at `/admin/`. From Milestone 2 it requires sign-in. Migration `0002` adds the account tables. Create the first owner as in step 4 above.
 
 ## Manual setup (reference)
 
@@ -119,7 +128,18 @@ journalctl -u velluto -p warning --since today
 curl -s localhost:3001/api/health            # 200 "ok", or 503 "degraded" if PostgreSQL is unreachable
 curl -s localhost:3001/api/health/live       # 200 while the process runs (for uptime monitors)
 sudo -u velluto -i -- bash -c 'cd app && node apps/api/dist/migrate.js status'
+sudo -u velluto node /srv/velluto/app/apps/api/dist/users.js list     # staff accounts, roles and status
 ```
+
+### Account recovery
+
+Anyone with shell access to the server can issue a new one-time link for any account that isn't disabled. This is how a locked-out or forgetful owner gets back in:
+
+```bash
+sudo -u velluto node /srv/velluto/app/apps/api/dist/users.js reset-link --email you@your-domain.com
+```
+
+The link replaces the password and signs that person out everywhere. The action is recorded in the audit log as `cli.reset_link_created`. Locked accounts (5 wrong passwords) unlock by themselves after 15 minutes, or immediately once a reset link is used.
 
 Every API response carries an `X-Request-Id` header, and the same id is in that request's log line. Ask for it when someone reports an error.
 

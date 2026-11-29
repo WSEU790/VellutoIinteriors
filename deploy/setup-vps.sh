@@ -285,6 +285,13 @@ if curl -fsS "http://127.0.0.1:$PORT/api/health"; then
   echo "  Admin token:   sudo grep ADMIN_API_TOKEN $ENV_FILE"
   echo "  Logs:          journalctl -u velluto -f"
   echo "  Backups:       $BACKUP_DIR (nightly; run now: sudo systemctl start velluto-backup)"
+  echo "  Staff accounts: sudo -u $APP_USER node $APP_DIR/apps/api/dist/users.js list"
+  if [[ "$(psql_admin -d "$DB_NAME" -c "SELECT count(*) FROM users WHERE role = 'owner'")" == "0" ]]; then
+    echo
+    log "Next: create the first owner account (prints a one-time link to set the password):"
+    echo "  sudo -u $APP_USER node $APP_DIR/apps/api/dist/users.js create-owner --email you@$DOMAIN --name \"Your Name\""
+    [[ $SKIP_SSL -eq 1 ]] && warn "Signing in requires HTTPS. Re-run this script without --skip-ssl once DNS points here."
+  fi
   echo "  Update later:  sudo bash $APP_DIR/deploy/setup-vps.sh --domain $DOMAIN --email ${EMAIL:-you@example.com}"
 else
   warn "The app did not respond. Check: journalctl -u velluto -n 50 --no-pager"
