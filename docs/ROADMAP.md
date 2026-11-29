@@ -1,0 +1,37 @@
+# Velluto Growth Engine — Roadmap
+
+The platform is built in small milestones. Each milestone leaves the application runnable and tested, ships its own migrations and documentation, and ends with a report of completed work, test results and open issues. Nothing goes to production without explicit approval.
+
+| # | Milestone | Modules | Status |
+| --- | --- | --- | --- |
+| 1 | **Foundation**: monorepo, API skeleton, PostgreSQL and migrations, health checks, logging, dashboard shell, tests, backups, Windows setup | — | In progress |
+| 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI | 13 Settings and User Management (users) | Planned |
+| 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution | 2 Lead Management · 11 Marketing and Lead Sources | Planned |
+| 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline | 3 Customer Management | Planned |
+| 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons | 4 Sales Pipeline | Planned |
+| 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance | 5 Estimates and Proposals | Planned |
+| 7 | **Projects**: projects from accepted proposals, phases and milestones, status and completion tracking | 6 Project Management | Planned |
+| 8 | **Payments**: deposits, progress-payment schedules, recorded payments, outstanding balances, statements | 7 Payments and Deposits | Planned |
+| 9 | **Scheduling and tasks**: calendar, consultations and site visits, crew assignments, task lists and reminders | 8 Scheduling and Tasks | Planned |
+| 10 | **Files and documents**: uploads per customer and project, photo galleries, contracts, access control | 10 File and Document Management | Planned |
+| 11 | **Communication**: logged calls and notes, email over the business's own SMTP, templates, communication history | 9 Customer Communication | Planned |
+| 12 | **Dashboard and analytics**: KPIs, revenue and pipeline reports, lead-source ROI, project profitability | 1 Dashboard · 12 Business Analytics | Planned |
+| 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
+
+The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 1: Foundation (in progress)
+
+Scope:
+
+- npm-workspaces monorepo: `apps/web`, `apps/admin`, `apps/api`, `packages/shared`, `packages/brand`
+- the existing public website moved into `apps/web` unchanged (verified byte-for-byte)
+- a branded CRM dashboard shell at `/admin` with navigation for all 13 modules, a responsive layout and a live system-status panel
+- an Express API split into `createApp()` and `server.ts`, with zod-validated configuration, structured logging, request ids, a central error handler and graceful shutdown
+- PostgreSQL pool configuration plus liveness and readiness health checks
+- the migration runner and CLI, with migration `0001` adopting the existing `leads` table
+- automated tests for the API, configuration, migration runner and dashboard
+- a nightly database backup script and timer, plus a backup taken before each deploy
+- README instructions for Windows development (native PostgreSQL or Docker)
+
+Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
