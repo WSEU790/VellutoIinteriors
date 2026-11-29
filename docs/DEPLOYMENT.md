@@ -1,10 +1,30 @@
 # Deployment (VPS)
 
-Target: Ubuntu 22.04/24.04 with Node.js 20+ and Nginx.
+Target: Ubuntu 22.04 or 24.04 on a VPS the business controls, running Node.js 22, PostgreSQL, Nginx and systemd.
+
+> **Approval required.** Production deployments happen only with the business owner's explicit approval. The installer deploys the `main` branch, so merging to `main` and then running it is a production release.
+
+## What runs on the server
+
+```
+Nginx :80/:443 (TLS)  ──►  velluto.service: node apps/api/dist/server.js  (127.0.0.1:3001)
+                              ├── /api/*    REST API
+                              ├── /admin/*  dashboard  (apps/admin/dist)
+                              └── /*        website    (apps/web/dist)
+                           PostgreSQL (localhost only)  ·  uploads in /srv/velluto/storage
+velluto-backup.timer  ──►  nightly backup to /var/backups/velluto
+```
+
+| Path | Contents |
+| --- | --- |
+| `/srv/velluto/app` | The code checkout and builds, owned by the `velluto` system user |
+| `/srv/velluto/app/.env` | Configuration and secrets (mode `600`) |
+| `/srv/velluto/storage` | Uploaded files (outside any served directory) |
+| `/var/backups/velluto` | Database dumps and upload archives (root only, mode `700`) |
 
 ## Quick setup (recommended)
 
-`deploy/setup-vps.sh` does everything below in one command: installs Node.js 22, PostgreSQL, Nginx, Certbot and the firewall, clones and builds the site, creates `.env` (with a generated database password and admin token), runs the app under systemd and issues an HTTPS certificate.
+`deploy/setup-vps.sh` does everything in one command. It installs Node.js 22, PostgreSQL, Nginx, Certbot and the firewall. It clones and builds the code, creates `.env` (with a generated database password and admin token), backs up the database, applies migrations, runs the app under systemd, installs the nightly backup timer, and issues an HTTPS certificate.
 
 1. **Point DNS at the server.** At your domain registrar, create an `A` record for `@` and another for `www`, both pointing to the VPS's IPv4 address.
 2. **Run the script** over SSH:
@@ -14,60 +34,57 @@ Target: Ubuntu 22.04/24.04 with Node.js 20+ and Nginx.
    sudo bash setup-vps.sh --domain your-domain.com --email you@your-domain.com
    ```
 
-3. **Add your contact details.** Edit `/srv/velluto/app/.env` (`VITE_PUBLIC_PHONE`, `VITE_PUBLIC_EMAIL`, and so on), then re-run the script.
+3. **Add your contact details.** Edit `/srv/velluto/app/.env` (`VITE_PUBLIC_PHONE`, `VITE_PUBLIC_EMAIL` and so on), then re-run the script.
 
-Re-running the script is safe. It pulls the latest code, rebuilds and restarts, and keeps your `.env`, database and HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
+Re-running the script is safe and is how you update. Each run:
 
-The manual steps below show what the script does, for reference or custom setups.
+1. pulls the latest code
+2. rebuilds
+3. **backs up the database**
+4. applies pending migrations
+5. restarts the service
 
-## 1. Server preparation
+It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
+
+### Upgrading a server installed before Milestone 1
+
+Servers set up by the earlier version of the script upgrade in place by re-running it. Milestone 1 changes the following:
+
+- The schema is managed by migrations. Migration `0001_baseline_leads` finds the existing `leads` table, leaves it and its data untouched, and is recorded as applied. A pre-deploy backup is taken first.
+- The service now starts `apps/api/dist/server.js`. The script rewrites the systemd unit.
+- `STATIC_DIR` in `.env` is no longer used. The app and the script warn about it, and the line can be deleted. Old build folders (`/srv/velluto/app/dist`, `server/dist`) are removed.
+- The nightly backup timer is installed.
+- The dashboard becomes reachable at `/admin/`. It holds no business data until the modules arrive, but staff sign-in only comes in Milestone 2. Consider deploying Milestones 1 and 2 together.
+
+## Manual setup (reference)
+
+These are the steps the script automates.
 
 ```bash
-# Node.js 22 LTS (via NodeSource) and Nginx
+# 1. Packages and user
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs nginx
+sudo apt-get install -y nodejs nginx postgresql
 sudo useradd --system --create-home --home-dir /srv/velluto velluto
-```
 
-## 2. Get the code and build
+# 2. Database
+sudo -u postgres createuser velluto -P          # choose a strong password
+sudo -u postgres createdb velluto -O velluto
 
-```bash
+# 3. Code, configuration and build (as the app user)
 sudo -u velluto -i
 git clone https://github.com/WSEU790/VellutoIinteriors.git app && cd app
-cp .env.example .env && nano .env     # set SITE_URL, VITE_SITE_URL, NODE_ENV=production, contact details, …
+cp .env.example .env && nano .env               # see "Production .env" below
 npm ci
 npm run build
-npm prune --omit=dev                  # optional: drop dev dependencies after the build
-```
+node apps/api/dist/migrate.js up                # create or upgrade the schema
+exit
 
-> `VITE_*` variables are baked into the front end **at build time**. Rebuild after changing them.
-
-Key production `.env` values:
-
-```
-NODE_ENV=production
-PORT=3001
-SITE_URL=https://www.your-domain.com
-VITE_SITE_URL=https://www.your-domain.com
-CORS_ORIGINS=                # empty when the API and site share one origin
-STORAGE_DIR=/srv/velluto/storage
-TRUST_PROXY=loopback
-```
-
-## 3. Run as a service (systemd)
-
-```bash
-sudo cp deploy/velluto.service /etc/systemd/system/velluto.service
+# 4. Service, Nginx, HTTPS, backups
+sudo cp /srv/velluto/app/deploy/velluto.service /etc/systemd/system/
+sudo cp /srv/velluto/app/deploy/velluto-backup.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now velluto
-sudo systemctl status velluto
-curl -s localhost:3001/api/health
-```
-
-## 4. Nginx and HTTPS
-
-```bash
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/velluto
+sudo systemctl enable --now velluto velluto-backup.timer
+sudo cp /srv/velluto/app/deploy/nginx.conf /etc/nginx/sites-available/velluto
 sudo sed -i 's/your-domain.com/<actual-domain>/g' /etc/nginx/sites-available/velluto
 sudo ln -s /etc/nginx/sites-available/velluto /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
@@ -75,26 +92,98 @@ sudo apt-get install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.com -d www.your-domain.com
 ```
 
-## 5. Updating
+### Production `.env`
+
+```
+NODE_ENV=production
+PORT=3001
+HOST=127.0.0.1
+LOG_LEVEL=info
+DATABASE_URL=postgres://velluto:<password>@127.0.0.1:5432/velluto
+LEAD_STORAGE=postgres
+STORAGE_DIR=/srv/velluto/storage
+TRUST_PROXY=loopback
+CORS_ORIGINS=
+SITE_URL=https://www.your-domain.com
+VITE_SITE_URL=https://www.your-domain.com
+```
+
+`VITE_*` values are baked into the website at build time, so rebuild after changing them. The API validates `.env` at start-up and refuses to start with a clear message if a value is invalid. A production build may print *"NODE_ENV=production is not supported in the .env file"*. That message comes from Vite and is harmless.
+
+## Operating the service
+
+```bash
+systemctl status velluto                     # is it running?
+journalctl -u velluto -f                     # live logs (JSON lines, one per API request)
+journalctl -u velluto -p warning --since today
+curl -s localhost:3001/api/health            # 200 "ok", or 503 "degraded" if PostgreSQL is unreachable
+curl -s localhost:3001/api/health/live       # 200 while the process runs (for uptime monitors)
+sudo -u velluto -i -- bash -c 'cd app && node apps/api/dist/migrate.js status'
+```
+
+Every API response carries an `X-Request-Id` header, and the same id is in that request's log line. Ask for it when someone reports an error.
+
+**Uptime monitoring:** point an external monitor at `https://your-domain.com/api/health`. It returns `503` when the database is unreachable.
+
+## Updating
+
+Re-run the installer (above), or by hand:
 
 ```bash
 sudo -u velluto -i
 cd app && git pull && npm ci && npm run build && exit
+sudo bash /srv/velluto/app/deploy/backup-db.sh --label predeploy
+sudo -u velluto -i -- bash -c 'cd app && node apps/api/dist/migrate.js up'
 sudo systemctl restart velluto
 ```
 
-## 6. Backups
+<a id="backups"></a>
 
-Back up `STORAGE_DIR`, which holds the leads and uploaded images. With PostgreSQL, also back up the database (`pg_dump`). Lead data contains personal information, so keep backups encrypted and access-restricted.
+## Backups
 
-## Optional: PostgreSQL
+| What | When | Where | Kept |
+| --- | --- | --- | --- |
+| Database (`pg_dump` custom format, compressed and checked to be readable) plus uploaded files (`tar.gz`) | Nightly at about 03:15 US Eastern (`velluto-backup.timer`) | `/var/backups/velluto/nightly` | 14 |
+| The same, as Sunday copies | Weekly | `/var/backups/velluto/weekly` | 8 |
+| The same, before migrations | Every deploy | `/var/backups/velluto/predeploy` | 10 |
 
 ```bash
-sudo apt-get install -y postgresql
-sudo -u postgres createuser velluto -P
-sudo -u postgres createdb velluto -O velluto
-psql "postgres://velluto:<password>@localhost:5432/velluto" -f db/schema.sql
-# .env
-LEAD_STORAGE=postgres
-DATABASE_URL=postgres://velluto:<password>@localhost:5432/velluto
+sudo systemctl start velluto-backup                    # back up now
+journalctl -u velluto-backup -n 30 --no-pager          # result of the last run
+systemctl list-timers velluto-backup.timer             # next scheduled run
+sudo bash /srv/velluto/app/deploy/backup-db.sh --label manual   # ad-hoc copy in /var/backups/velluto/manual
 ```
+
+Retention is configurable with `KEEP_NIGHTLY`, `KEEP_WEEKLY`, `KEEP_PREDEPLOY` and `KEEP_MANUAL`.
+
+### Off-site copies (required for real protection)
+
+Backups on the same server don't survive the loss of that server. Copy `/var/backups/velluto` off the server every night to storage the business controls: a second VPS, a NAS at the office, or an S3-compatible bucket. For example, with `rsync` over SSH from a root cron job or a systemd timer:
+
+```bash
+rsync -a --delete /var/backups/velluto/ backup-user@backup-host:/backups/velluto/
+```
+
+Lead and customer data is personal information. Keep off-site copies encrypted (for example, an encrypted disk on the target, or `rclone` with a `crypt` remote) and restrict who can access them. **The off-site target isn't configured yet. It must be chosen before go-live.**
+
+### Restoring the database
+
+```bash
+sudo systemctl stop velluto
+sudo -u postgres dropdb velluto
+sudo -u postgres createdb -O velluto velluto
+sudo -u postgres pg_restore --no-owner --role=velluto -d velluto /var/backups/velluto/nightly/velluto-db-YYYYMMDDTHHMMSSZ.dump
+sudo systemctl start velluto
+curl -s localhost:3001/api/health
+```
+
+To restore uploaded files:
+
+```bash
+sudo tar -xzf /var/backups/velluto/nightly/velluto-files-<stamp>.tar.gz -C /srv/velluto/storage
+sudo chown -R velluto:velluto /srv/velluto/storage
+```
+
+To roll back a bad release, check out the previous commit, rebuild, and restore the matching `predeploy` dump. Migrations are forward-only, so the backup is the rollback.
+
+**Test a restore at least once a quarter**: restore into a scratch database (`createdb velluto_restore_check`) and spot-check the data, so you know the backups work before you need them.

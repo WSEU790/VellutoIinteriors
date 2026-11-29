@@ -115,7 +115,7 @@ Responses include the service name, version, uptime and per-check latency. They 
 
 - **Driver.** `pg` with one shared connection pool. SQL is written by hand, parameterised, and lives only in repositories. This keeps queries reviewable and avoids an ORM's hidden behaviour. If the module count makes it worthwhile, a typed query builder (Kysely) can be added later behind the same repositories.
 - **Conventions for new tables.** `uuid` primary keys (`gen_random_uuid()`), `timestamptz` audit columns (`created_at`, `updated_at`), money as `bigint` **cents** (no floating point), status columns guarded by `CHECK` constraints, and foreign keys with explicit `ON DELETE` behaviour.
-- **Transactions.** Multi-table writes, for example converting a lead into a customer and a project, run in one transaction through a `withTransaction(fn)` helper.
+- **Transactions.** Multi-table writes, for example converting a lead into a customer and a project, must run in one transaction. A `withTransaction(fn)` helper arrives with the first module that needs one.
 
 ### Migrations
 
@@ -161,11 +161,11 @@ The foundation is built so the following can be added without restructuring:
 
 The colour pairs used for text meet WCAG AA contrast on onyx: gold is about 7:1 and aqua teal about 5.8:1. The dashboard self-hosts its fonts through `@fontsource`, so it makes no third-party requests.
 
-**Dashboard shell.** A collapsible sidebar groups the 13 modules (Overview, Sales, Operations, Engagement, Insights, Administration). It has a top bar and a content area. On phones the sidebar becomes a drawer. Each module gets its own route and lazy-loaded code split. Until a module is built, its route shows a branded placeholder naming its milestone.
+**Dashboard shell.** A collapsible sidebar groups the 13 modules (Overview, Sales, Operations, Engagement, Insights, Administration). It has a top bar and a content area. On phones the sidebar becomes a drawer. Each module gets its own route. Built modules will be lazy-loaded so the initial bundle stays small. Until a module is built, its route shows a branded placeholder naming its milestone.
 
 ## 6. Security baseline
 
-- Helmet sets a strict CSP (`default-src 'self'`), `frame-ancestors 'none'`, `nosniff` and a referrer policy. HSTS is set in production.
+- Helmet sets a strict CSP (`default-src 'self'`), `frame-ancestors 'none'`, `nosniff`, a referrer policy and HSTS (browsers apply HSTS only over HTTPS).
 - Request bodies are size-limited, uploads are capped by count and size and checked by magic bytes, and uploads live outside any served directory.
 - Secrets live only in `.env`, which git ignores and the installer sets to mode `600`. The repository holds only `.env.example`.
 - PostgreSQL listens on localhost only. The application role owns only its own database.
@@ -186,7 +186,7 @@ The colour pairs used for text meet WCAG AA contrast on onyx: gold is about 7:1 
 
 ## 8. Backups and recovery
 
-- **Nightly** `pg_dump --format=custom` from a systemd timer (`deploy/backup-db.sh`), compressed, written to `/srv/velluto/backups` with mode `600`. Fourteen daily and eight weekly copies are kept.
+- **Nightly** `pg_dump --format=custom` from a systemd timer (`deploy/backup-db.sh`), compressed, checked to be readable, and written to `/var/backups/velluto` (root only, mode `600`). Fourteen daily and eight weekly copies are kept.
 - **Before every deploy**, the installer takes an extra dump before running migrations.
 - **Uploads** (`STORAGE_DIR`) are archived alongside the dump.
 - **Off-site copy**: on-server backups don't survive the loss of the server. Copy them nightly to storage the business controls (a second VPS, a NAS, or an object store) with `rsync` or `rclone`. Each Velluto install must choose and configure its own destination. See [DEPLOYMENT.md](DEPLOYMENT.md#backups).

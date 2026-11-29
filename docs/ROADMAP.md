@@ -4,7 +4,7 @@ The platform is built in small milestones. Each milestone leaves the application
 
 | # | Milestone | Modules | Status |
 | --- | --- | --- | --- |
-| 1 | **Foundation**: monorepo, API skeleton, PostgreSQL and migrations, health checks, logging, dashboard shell, tests, backups, Windows setup | — | In progress |
+| 1 | **Foundation**: monorepo, API skeleton, PostgreSQL and migrations, health checks, logging, dashboard shell, tests, backups, Windows setup | — | ✅ Done |
 | 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI | 13 Settings and User Management (users) | Planned |
 | 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution | 2 Lead Management · 11 Marketing and Lead Sources | Planned |
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline | 3 Customer Management | Planned |
@@ -20,9 +20,9 @@ The platform is built in small milestones. Each milestone leaves the application
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
 
-## Milestone 1: Foundation (in progress)
+## Milestone 1: Foundation (complete)
 
-Scope:
+Delivered:
 
 - npm-workspaces monorepo: `apps/web`, `apps/admin`, `apps/api`, `packages/shared`, `packages/brand`
 - the existing public website moved into `apps/web` unchanged (verified byte-for-byte)
@@ -35,3 +35,10 @@ Scope:
 - README instructions for Windows development (native PostgreSQL or Docker)
 
 Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
+
+### Open decisions before go-live
+
+- **Brand naming.** The platform uses *Velluto Interiors* and *Velluto Growth Engine*. Confirm whether "Designs By Julio" (DBJ) should appear anywhere, for example as a legal or trading name.
+- **Service list.** The website and its lead form don't yet offer pantry and laundry installations or property maintenance programmes. Update them with the lead module (Milestone 3).
+- **Off-site backups.** Choose where nightly backups are copied (a second VPS, a NAS or an object store). See [DEPLOYMENT.md](DEPLOYMENT.md#backups).
+- **Dashboard exposure.** `/admin/` holds no business data yet, and sign-in arrives in Milestone 2. Deploy Milestones 1 and 2 together, or accept a public read-only shell in between.

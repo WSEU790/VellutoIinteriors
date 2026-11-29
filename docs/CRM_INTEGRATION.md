@@ -13,7 +13,9 @@ Set `LEAD_WEBHOOK_URL` (and optionally `LEAD_WEBHOOK_SECRET`) in `.env`. Every n
 
 Point it at Zapier, Make, n8n or a CRM's inbound webhook to create contacts or deals and to send email alerts. Verify the `X-Webhook-Secret` header on the receiving side. Request metadata (IP address, user agent) is never sent.
 
-## 2. Admin API
+## 2. Admin API (interim)
+
+These bearer-token endpoints are a stop-gap. They are replaced by session-authenticated, role-checked endpoints when staff sign-in (Milestone 2) and lead management (Milestone 3) arrive.
 
 Set `ADMIN_API_TOKEN` to a long random value. Then:
 
@@ -30,16 +32,16 @@ The statuses are `new`, `contacted`, `consultation_scheduled`, `estimate_sent`, 
 
 ## 3. Custom notifier or repository (code)
 
-- **Email notifications:** implement `LeadNotifier` in `server/src/notifications/` (for example with an SMTP library or a transactional email provider) and register it in `createNotifiers()`. Keep credentials in `.env`.
+- **Email notifications:** implement `LeadNotifier` in `apps/api/src/notifications/` (for example with an SMTP library or a transactional email provider) and register it in `createNotifiers()`. Keep credentials in `.env`.
 - **Direct CRM sync:** implement a notifier that calls the CRM's API. Alternatively, implement `LeadRepository` if the CRM should be the system of record.
-- **PostgreSQL:** `db/schema.sql` already includes indexes for the status, follow-up and email queries an internal dashboard would need. Comments in that file outline the planned `customers`, `consultations`, `estimates` and `activities` tables.
+- **PostgreSQL:** the `leads` table (migration `db/migrations/0001_baseline_leads.sql`) is indexed for status, follow-up and email queries. Use `LEAD_STORAGE=postgres`; the JSON-file store is deprecated. Customers, opportunities, estimates and activities arrive as CRM modules (see [ROADMAP.md](ROADMAP.md)).
 
 ## Not yet implemented
 
-These are deliberately out of scope until the business chooses its tools:
+These arrive as Growth Engine modules (see [ROADMAP.md](ROADMAP.md)):
 
-- Outbound email delivery
-- A staff dashboard UI
-- Calendar-based consultation booking
+- Lead inbox in the staff dashboard (Milestone 3). The dashboard shell itself is live at `/admin/` from Milestone 1.
+- Calendar-based consultation booking (Milestone 9)
+- Outbound email through the business's own SMTP server (Milestone 11)
 
 The data model and API are shaped to add each one without breaking changes.

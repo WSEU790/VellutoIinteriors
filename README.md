@@ -1,77 +1,166 @@
-# Velluto Interiors
+# Velluto Growth Engine
 
-Production website for **Velluto Interiors**, a luxury kitchen remodeling, custom cabinetry and interior renovation studio serving South Florida (Boca Raton, Fort Lauderdale, Pompano Beach, Palm Beach and surrounding communities).
+The business platform for **Velluto Interiors LLC**, a luxury kitchen remodeling, custom cabinetry and interior renovation studio serving South Florida.
 
-> *Where Craftsmanship Meets Distinction.*
+The repository holds three applications that share **one API and one PostgreSQL database**:
 
-## Features
+| App | What it is | Local URL | Production URL |
+| --- | --- | --- | --- |
+| `apps/web` | Public website: services, portfolio, service areas and the consultation form | http://localhost:5173 | `https://your-domain/` |
+| `apps/admin` | Private CRM dashboard for staff | http://localhost:5174/admin/ | `https://your-domain/admin/` |
+| `apps/api` | REST API and the only backend (Node.js, Express, PostgreSQL) | http://localhost:3001/api/health | `https://your-domain/api/…` |
 
-- **Pages:** Home, Services (plus 9 service detail pages), Portfolio (category filter, project detail pages with before/after slider and gallery), About, Service Areas (plus 6 local landing pages), Request Consultation and a 404 page.
-- **Lead capture:** a validated consultation form with image uploads (up to 6 × 10 MB, JPG/PNG/WEBP/HEIC), a honeypot spam trap, rate limiting, magic-byte image verification and accessible error and success states.
-- **CRM foundation:** a lead model with a status pipeline (`new → contacted → consultation_scheduled → estimate_sent → won/lost`), consultation date, estimate amount, follow-up date and notes. Storage is pluggable (JSON files or PostgreSQL), there is an optional webhook notifier, and an authenticated admin API.
-- **SEO:** per-page titles, descriptions, canonical URLs, Open Graph and Twitter tags, JSON-LD (`HomeAndConstructionBusiness`, `Service`, `BreadcrumbList`), a generated `sitemap.xml` and `robots.txt`, local service-area content and descriptive alt text.
-- **Quality:** responsive from 320 px up, keyboard and screen-reader friendly (skip link, labelled fields, `aria-invalid`, focus management), reduced-motion support, route-level code splitting, security headers (Helmet CSP) and immutable asset caching.
+**Status: Milestone 1 (Foundation) is complete.** The monorepo, API, database migrations, health checks, logging, dashboard shell, tests and backups are in place. CRM modules are built milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md). Staff sign-in arrives in Milestone 2.
 
-## Tech stack
+---
 
-| Layer | Technology |
-| --- | --- |
-| Front end | React 18, TypeScript, Vite 7, Tailwind CSS 3, React Router 7, react-helmet-async |
-| API | Node.js ≥ 20, Express 4, Multer 2, Zod 4, Helmet, express-rate-limit |
-| Data | JSON-file repository (default) or PostgreSQL (`pg`, schema in `db/schema.sql`) |
-| Deployment | A single Node process serves the API and the built SPA behind Nginx on any VPS |
+## Windows development setup
 
-## Getting started
+The steps below use **PowerShell**. Everything also works on macOS and Linux; use `cp` instead of `Copy-Item`.
 
-```bash
+### 1. Install the tools (once)
+
+| Tool | Install | Check |
+| --- | --- | --- |
+| Node.js 22 LTS (20.19+ also works) | `winget install OpenJS.NodeJS.LTS` or the installer from [nodejs.org](https://nodejs.org) | `node -v` |
+| Git | `winget install --id Git.Git -e` | `git --version` |
+| PostgreSQL 16 | **Option A:** the Windows installer from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/). Keep port 5432, include *Command Line Tools*, and note the `postgres` password you choose.<br>**Option B:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (`winget install Docker.DockerDesktop`) and the bundled `docker-compose.yml`. | `psql --version` or `docker --version` |
+
+Close and reopen PowerShell after installing so the new commands are on your `PATH`.
+
+> **"running scripts is disabled on this system"** when you run `npm`? Allow locally created scripts for your user once:
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+
+### 2. Get the code and install dependencies
+
+```powershell
 git clone https://github.com/WSEU790/VellutoIinteriors.git
 cd VellutoIinteriors
-cp .env.example .env        # then edit values
 npm install
-npm run dev                 # web on http://localhost:5173, API on :3001 (proxied at /api)
+Copy-Item .env.example .env
 ```
 
-## Scripts
+`.env` (at the repository root) configures every app. Git ignores it, so never commit it.
+
+### 3. Set up PostgreSQL
+
+You need two databases: `velluto` for the app and `velluto_test`, a disposable database for the automated tests.
+
+**Option A: native PostgreSQL.** Choose a development password, then run the following (psql asks for the `postgres` password you set during installation):
+
+```powershell
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -c "CREATE ROLE velluto LOGIN PASSWORD 'choose-a-dev-password';" -c "CREATE DATABASE velluto OWNER velluto;" -c "CREATE DATABASE velluto_test OWNER velluto;"
+```
+
+In `.env`, replace `CHANGE_ME` in `DATABASE_URL` and `TEST_DATABASE_URL` with that password.
+
+**Option B: Docker.** Start Docker Desktop, then:
+
+```powershell
+docker compose up -d db
+```
+
+This creates both databases. In `.env`, replace `CHANGE_ME` in `DATABASE_URL` and `TEST_DATABASE_URL` with `velluto_dev_only` (or set your own `POSTGRES_DEV_PASSWORD` before the first start).
+
+### 4. Create the tables
+
+```powershell
+npm run db:migrate
+```
+
+### 5. Start everything
+
+```powershell
+npm run dev
+```
+
+This starts the API, the website and the dashboard together, with hot reload. Open:
+
+- Website: http://localhost:5173
+- Dashboard: http://localhost:5174/admin/ (the *System status* panel should show **All systems operational**)
+- API health: http://localhost:3001/api/health
+
+Press `Ctrl+C` to stop all three.
+
+### 6. Check your work
+
+```powershell
+npm run typecheck   # strict TypeScript across all workspaces
+npm test            # API, migration and dashboard tests
+npm run build       # production build of all three apps
+npm start           # serves the built website, dashboard and API on http://localhost:3001
+```
+
+`npm test` runs the PostgreSQL migration tests when `TEST_DATABASE_URL` is set. Otherwise it skips them and says so.
+
+---
+
+## Commands
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Runs the Vite dev server and the API with hot reload |
-| `npm run typecheck` | Runs strict TypeScript checks on the front end and the server |
-| `npm run build` | Typechecks, generates the sitemap and robots.txt, builds the SPA to `dist/` and compiles the server to `server/dist/` |
-| `npm start` | Runs the production server (API plus static site) |
-| `npm run images` | Regenerates the sample illustrations in `public/images/samples/` |
+| `npm run dev` | API (:3001), website (:5173) and dashboard (:5174) with hot reload |
+| `npm run dev:api` / `dev:web` / `dev:admin` | Start one app on its own |
+| `npm test` | All automated tests |
+| `npm run typecheck` | TypeScript checks for every workspace |
+| `npm run build` | Typecheck, then build `apps/web/dist`, `apps/admin/dist` and `apps/api/dist` |
+| `npm start` | Run the production build (the API also serves both front ends) |
+| `npm run db:migrate` | Apply pending database migrations |
+| `npm run db:status` | List applied and pending migrations and any integrity problems |
+| `npm run db:new -- <name>` | Create the next migration file, e.g. `npm run db:new -- create_customers` |
+| `npm run images` / `npm run sitemap` | Regenerate the website's sample illustrations or its sitemap and robots.txt |
 
-## Project structure
+## Repository layout
 
 ```
-├── src/                    React application
-│   ├── components/         Header, Footer, Seo, BeforeAfter, ProjectCard, …
-│   ├── pages/              Route components (lazy-loaded)
-│   ├── data/               Editable content: site config, services, projects, areas, testimonials
-│   ├── lib/                API client, JSON-LD builders, hooks
-│   └── styles/             Tailwind layers and brand components
-├── server/src/             Express API
-│   ├── config/             Environment parsing
-│   ├── domain/             Lead model, validation and shared form options
-│   ├── repositories/       LeadRepository interface plus JSON and PostgreSQL implementations
-│   ├── notifications/      Lead notifiers (log, webhook)
-│   └── routes/             /api/leads
-├── public/                 Static assets, sample imagery, robots.txt, sitemap.xml
-├── db/schema.sql           PostgreSQL schema
-├── deploy/                 Nginx and systemd examples
-├── scripts/                Sitemap, sample image and OG image generators
-└── docs/                   Architecture, deployment, CRM integration and content guide
+apps/
+  api/        Express REST API: config, db (pool, migrations), middleware, routes, domain, repositories
+  web/        public website (React + Vite + Tailwind)
+  admin/      CRM dashboard (React + Vite + Tailwind), served at /admin
+packages/
+  shared/     TypeScript shared by browser and server: form options, API contracts
+  brand/      brand tokens and Tailwind preset: black · gold · marine teal
+db/
+  migrations/ numbered SQL migrations (the schema's source of truth)
+  SCHEMA_CHANGELOG.md  why each schema change was made
+deploy/       VPS installer, systemd units, Nginx config, backup script
+docs/         architecture, roadmap, deployment, CRM integration, content guide
 ```
 
-## Important content notes
+## Database changes
 
-- **Sample imagery.** Every image in `public/images/samples/` is a generated illustration, labelled "Sample illustration". The site marks portfolio entries as "Sample Concept" and explains that they are not completed projects. Replace them with real photography before launch. See [docs/CONTENT_GUIDE.md](docs/CONTENT_GUIDE.md).
-- **No invented business facts.** The phone number, email and Instagram link come from environment variables and are hidden when blank. No address, licence, certification or review is included. The testimonials section shows a neutral placeholder until real, permission-granted reviews are added to `src/data/testimonials.ts`.
-- **Set `SITE_URL` / `VITE_SITE_URL`** to the real domain before building for production. Canonical URLs, Open Graph tags and the sitemap use it.
+Every schema change is a numbered SQL file in `db/migrations/` plus an entry in [db/SCHEMA_CHANGELOG.md](db/SCHEMA_CHANGELOG.md), committed together. Migrations are forward-only, and an applied file must never be edited. The full workflow and rules are at the top of the changelog.
+
+## Troubleshooting (Windows)
+
+| Problem | Fix |
+| --- | --- |
+| `psql` is not recognised | Use the full path shown above, or add `C:\Program Files\PostgreSQL\16\bin` to your `PATH`. |
+| `password authentication failed` | Check the password in `DATABASE_URL`. URL-encode special characters in it, for example `@` as `%40` and `#` as `%23`. |
+| `ECONNREFUSED 127.0.0.1:5432` | PostgreSQL isn't running. Start the *postgresql-x64-16* service (Services app) or `docker compose up -d db`. |
+| `Port 5173 is already in use` (or 5174, 3001) | Find the process with `Get-NetTCPConnection -LocalPort 5173 \| Select-Object OwningProcess`, then `Stop-Process -Id <id>`. |
+| Docker reports port 5432 is taken | A native PostgreSQL is using it. Set `POSTGRES_DEV_PORT=5433` in `.env` and use port 5433 in both database URLs. |
+| Build stops with `NODE_ENV=development is set` | Remove that line from `.env`. It would make Vite produce slow development bundles. |
+| `Invalid environment configuration` | The message names each bad variable in `.env`. Fix them and restart. |
+| Dashboard shows *Degraded* | The API is running but cannot reach PostgreSQL. Check that the database is running and that `DATABASE_URL` is correct. |
+
+Line endings are handled automatically: `.gitattributes` keeps files LF-terminated on Windows too, which the server scripts and migration checksums rely on.
+
+## Website content
+
+- **Sample imagery.** Images in `apps/web/public/images/samples/` are generated illustrations, labelled as samples. Replace them with real photography before launch. See [docs/CONTENT_GUIDE.md](docs/CONTENT_GUIDE.md).
+- **No invented business facts.** The phone number, email and Instagram link come from `VITE_PUBLIC_*` values in `.env` and are hidden when blank. Rebuild after changing them.
+- Set `SITE_URL` and `VITE_SITE_URL` to the real domain before a production build. Canonical URLs, Open Graph tags and the sitemap use them.
+
+## Production
+
+The platform runs on a Linux VPS the business owns: Nginx in front of one Node.js process, with PostgreSQL on the same server, and nightly backups. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). **Nothing is deployed to production without explicit approval.**
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Deployment (VPS)](docs/DEPLOYMENT.md): one-command setup with `deploy/setup-vps.sh`
-- [CRM integration](docs/CRM_INTEGRATION.md)
-- [Content and imagery guide](docs/CONTENT_GUIDE.md)
+- [Architecture](docs/ARCHITECTURE.md): design, module boundaries, security and testing
+- [Roadmap](docs/ROADMAP.md): milestones and the order modules are built in
+- [Schema changelog](db/SCHEMA_CHANGELOG.md): every database change and how to make one
+- [Deployment](docs/DEPLOYMENT.md): VPS setup, updates, backups and restores
+- [CRM integration](docs/CRM_INTEGRATION.md): lead webhook and the interim lead API
+- [Content guide](docs/CONTENT_GUIDE.md): replacing imagery and editing website content
