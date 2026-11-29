@@ -113,7 +113,7 @@ Users are **never deleted**, only disabled, so their history stays intact. The f
 | `POST /api/users/:id/revoke-sessions` | `users:manage` | Sign the user out everywhere |
 | `GET /api/audit-events` | `audit:read` | Audit log, newest first, paged |
 
-The interim bearer-token lead endpoints (`ADMIN_API_TOKEN`) stay unchanged until the lead module (Milestone 3) replaces them.
+The interim bearer-token lead endpoints (`ADMIN_API_TOKEN`) were replaced in Milestone 3 by the signed-in lead API ([LEADS.md](LEADS.md)).
 
 ## Dashboard
 

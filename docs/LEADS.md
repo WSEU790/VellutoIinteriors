@@ -72,7 +72,7 @@ New permissions, added to the shared role matrix:
 | `marketing:read`: see sources, campaigns and the report | ✓ | ✓ | ✓ | | | ✓ |
 | `marketing:manage`: edit sources and campaigns, including spend | ✓ | ✓ | | | | |
 
-Leads can be assigned to any active user whose role has `leads:write`.
+Leads can be assigned to any active user whose role has `leads:write`. Anyone with `leads:read` can also list sources and campaigns, so lead pages can show and filter by them. The report itself still needs `marketing:read`.
 
 ## Data model (migration `0003_leads_and_sources`)
 
@@ -102,8 +102,8 @@ Leads are never deleted through the dashboard; they are archived. Photos stay in
 | `POST /api/leads/:id/activities` | `leads:write` | Log a note, call, email or meeting |
 | `GET /api/leads/:id/attachments/:attachmentId` | `leads:read` | A photo from the enquiry |
 | `GET /api/leads/assignees` | `leads:read` | People a lead can be assigned to |
-| `GET/POST/PATCH /api/marketing/sources` | `marketing:read` / `marketing:manage` | Lead sources |
-| `GET/POST/PATCH /api/marketing/campaigns` | `marketing:read` / `marketing:manage` | Campaigns and spend |
+| `GET/POST/PATCH /api/marketing/sources` | `marketing:read` or `leads:read` / `marketing:manage` | Lead sources |
+| `GET/POST/PATCH /api/marketing/campaigns` | `marketing:read` or `leads:read` / `marketing:manage` | Campaigns and spend |
 | `GET /api/marketing/report?from=&to=` | `marketing:read` | Leads, won and conversion by source and campaign |
 
 ## Retired in this milestone

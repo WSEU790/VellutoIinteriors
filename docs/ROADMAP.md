@@ -6,7 +6,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | --- | --- | --- | --- |
 | 1 | **Foundation**: monorepo, API skeleton, PostgreSQL and migrations, health checks, logging, dashboard shell, tests, backups, Windows setup | — | ✅ Done |
 | 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI ([design](IDENTITY_ACCESS.md)) | 13 Settings and User Management (users) | ✅ Done |
-| 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution ([design](LEADS.md)) | 2 Lead Management · 11 Marketing and Lead Sources | In progress |
+| 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution ([design](LEADS.md)) | 2 Lead Management · 11 Marketing and Lead Sources | ✅ Done |
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline | 3 Customer Management | Planned |
 | 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons | 4 Sales Pipeline | Planned |
 | 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance | 5 Estimates and Proposals | Planned |
@@ -19,6 +19,31 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 3: Leads and lead sources (complete)
+
+Delivered (design: [LEADS.md](LEADS.md)):
+
+- migration `0003`: lead sources (13 seeded), campaigns with spend, and an append-only lead timeline. Existing leads were converted in place (notes, estimates in cents, source).
+- website intake unchanged for visitors, plus first-party campaign attribution (UTM parameters, Google and Facebook click ids, referrer, landing page) and automatic source and campaign matching
+- lead inbox:
+  - status tabs with counts
+  - Mine / Unassigned / Follow-up due filters
+  - source filter and search, including phone digits
+  - paging
+- lead page:
+  - tap-to-call, text and email links
+  - photos, owner, status (a lost reason is required) and follow-up quick picks
+  - consultation time and estimated value
+  - source, campaign and attribution details
+  - possible duplicates, and a plain-language timeline with call, note, email and meeting logging
+- New lead form for walk-ins, calls and referrals
+- Marketing & Lead Sources:
+  - a report by source (any date range) and by campaign: cost per lead, win rate, won value and return on spend
+  - campaign management with ready-to-share tracking links
+  - source management
+- dashboard home leads card; navigation hides modules a role can't use
+- retired: the `ADMIN_API_TOKEN` endpoints and JSON-file lead storage (with a one-time `leads import-json`)
 
 ## Milestone 2: Identity and access (complete)
 
@@ -52,7 +77,8 @@ Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
 ### Open decisions before go-live
 
 - **Brand naming.** The platform uses *Velluto Interiors* and *Velluto Growth Engine*. Confirm whether "Designs By Julio" (DBJ) should appear anywhere, for example as a legal or trading name.
-- **Service list.** The website and its lead form don't yet offer pantry and laundry installations or property maintenance programmes. Update them with the lead module (Milestone 3).
+- **Service list.** The website form still lacks pantry and laundry installations and property maintenance programmes. Staff-entered leads can name any service already. Adding them to the website changes public content, so it awaits your go-ahead.
+- **Privacy requests.** Leads are archived, never deleted. Decide whether owners need a "delete permanently" action (with the photos) for removal requests.
 - **Off-site backups.** Choose where nightly backups are copied (a second VPS, a NAS or an object store). See [DEPLOYMENT.md](DEPLOYMENT.md#backups).
 - **Session lengths.** Sessions end after 12 idle hours and 7 days at most (configurable). Confirm these suit staff who work from phones on site.
 - **Role responsibilities.** Each role's access to the business modules is settled as each module is built. Confirm who should be an owner and who an administrator.

@@ -10,7 +10,16 @@ The repository holds three applications that share **one API and one PostgreSQL 
 | `apps/admin` | Private CRM dashboard for staff | http://localhost:5174/admin/ | `https://your-domain/admin/` |
 | `apps/api` | REST API and the only backend (Node.js, Express, PostgreSQL) | http://localhost:3001/api/health | `https://your-domain/api/…` |
 
-**Status: Milestones 1 (Foundation) and 2 (Identity and access) are complete.** The monorepo, API, database migrations, health checks, logging, backups and tests are in place, along with staff sign-in, roles and permissions, invitations and the audit log. CRM modules are built milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: Milestones 1–3 are complete.**
+
+- **Foundation:** the API, migrations, health checks, logging, backups and tests.
+- **Identity and access:** staff sign-in, roles, invitations and the audit log.
+- **Leads and marketing:**
+  - a lead inbox fed straight from the website form, with photos and campaign attribution
+  - timelines, owners and follow-ups
+  - lead sources and campaigns, with a cost-per-lead and return report
+
+The remaining CRM modules follow milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -121,6 +130,7 @@ npm start           # serves the built website, dashboard and API on http://loca
 | `npm run users -- create-owner --email … --name "…"` | Create an owner account and print its one-time setup link |
 | `npm run users -- reset-link --email …` | Print a new setup or password-reset link for an account (recovery) |
 | `npm run users -- list` | List staff accounts, roles and status |
+| `npm run leads -- import-json` | One-time import of leads saved by the retired JSON-file store (safe to re-run) |
 | `npm run images` / `npm run sitemap` | Regenerate the website's sample illustrations or its sitemap and robots.txt |
 
 ## Repository layout
@@ -176,7 +186,8 @@ The platform runs on a Linux VPS the business owns: Nginx in front of one Node.j
 - [Architecture](docs/ARCHITECTURE.md): design, module boundaries, security and testing
 - [Roadmap](docs/ROADMAP.md): milestones and the order modules are built in
 - [Identity and access](docs/IDENTITY_ACCESS.md): sign-in, roles, permissions, sessions and the audit log
+- [Leads and lead sources](docs/LEADS.md): the lead lifecycle, attribution, campaigns and the marketing report
 - [Schema changelog](db/SCHEMA_CHANGELOG.md): every database change and how to make one
 - [Deployment](docs/DEPLOYMENT.md): VPS setup, updates, backups and restores
-- [CRM integration](docs/CRM_INTEGRATION.md): lead webhook and the interim lead API
+- [CRM integration](docs/CRM_INTEGRATION.md): the lead webhook, campaign tracking links and importing older leads
 - [Content guide](docs/CONTENT_GUIDE.md): replacing imagery and editing website content

@@ -137,7 +137,7 @@ Milestone 2 implements the design below; [IDENTITY_ACCESS.md](IDENTITY_ACCESS.md
 - **CSRF.** SameSite cookies plus an `Origin` check on every state-changing request.
 - **RBAC.** Users have a role (`owner`, `admin`, `sales`, `project_manager`, `field`, `bookkeeper`), and roles map to permissions such as `leads:read` and `payments:write`. Routes declare `requirePermission('payments:write')`. The API enforces every check; the dashboard only hides what a user cannot use.
 - **Audit log.** Sign-ins, permission changes and changes to money or customer records are written to an append-only `audit_events` table.
-- The interim `ADMIN_API_TOKEN` bearer endpoints are removed once the session-based lead module replaces them.
+- The interim `ADMIN_API_TOKEN` bearer endpoints were removed in Milestone 3, when the session-based lead module replaced them.
 
 ## 5. Front-end design
 

@@ -24,7 +24,7 @@ velluto-backup.timer  ──►  nightly backup to /var/backups/velluto
 
 ## Quick setup (recommended)
 
-`deploy/setup-vps.sh` does everything in one command. It installs Node.js 22, PostgreSQL, Nginx, Certbot and the firewall. It clones and builds the code, creates `.env` (with a generated database password and admin token), backs up the database, applies migrations, runs the app under systemd, installs the nightly backup timer, and issues an HTTPS certificate.
+`deploy/setup-vps.sh` does everything in one command. It installs Node.js 22, PostgreSQL, Nginx, Certbot and the firewall. It clones and builds the code, creates `.env` (with a generated database password), backs up the database, applies migrations, runs the app under systemd, installs the nightly backup timer, and issues an HTTPS certificate.
 
 1. **Point DNS at the server.** At your domain registrar, create an `A` record for `@` and another for `www`, both pointing to the VPS's IPv4 address.
 2. **Run the script** over SSH:
@@ -54,6 +54,20 @@ Re-running the script is safe and is how you update. Each run:
 5. restarts the service
 
 It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
+
+### Upgrading to Milestone 3 (leads and marketing)
+
+Re-running the script takes the usual backup, then applies migration `0003_leads_and_sources`. The migration converts existing leads in place: notes become timeline entries, estimates move to whole cents, and every lead gets the **Website** source. It locks the `leads` table for a moment while it runs. Then:
+
+- `LEAD_STORAGE` and `ADMIN_API_TOKEN` are no longer used. The app and the script warn about them, and both lines can be deleted from `.env`. The token-protected lead API is gone; staff use the dashboard.
+- If the server ever used `LEAD_STORAGE=json`, import those leads once:
+
+  ```bash
+  sudo -u velluto node /srv/velluto/app/apps/api/dist/leads.js import-json
+  ```
+
+- Optionally add `BUSINESS_TIMEZONE=America/New_York` (the default) to `.env`. It decides when a follow-up counts as "due today".
+- Give staff the right roles: sales can work leads, project managers can read them, and bookkeepers can see the marketing report. See [LEADS.md](LEADS.md#permissions).
 
 ### Upgrading a server installed before Milestone 1
 
@@ -109,7 +123,7 @@ PORT=3001
 HOST=127.0.0.1
 LOG_LEVEL=info
 DATABASE_URL=postgres://velluto:<password>@127.0.0.1:5432/velluto
-LEAD_STORAGE=postgres
+BUSINESS_TIMEZONE=America/New_York
 STORAGE_DIR=/srv/velluto/storage
 TRUST_PROXY=loopback
 CORS_ORIGINS=

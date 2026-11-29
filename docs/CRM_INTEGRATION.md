@@ -1,47 +1,62 @@
 # CRM Integration
 
-The site captures leads through its own API and stores them durably. Three integration paths are ready, from simplest to most complete.
+Since Milestone 3, the Growth Engine **is** the CRM. Website enquiries go straight into the lead inbox (`/admin/leads`), with their photos and marketing attribution. This page covers how to connect it to other tools and how to move older data in.
 
-## 1. Webhook (no code)
+## 1. Webhook for new leads (no code)
 
-Set `LEAD_WEBHOOK_URL` (and optionally `LEAD_WEBHOOK_SECRET`) in `.env`. Every new lead is POSTed as:
+Set `LEAD_WEBHOOK_URL` (and optionally `LEAD_WEBHOOK_SECRET`) in `.env`. Every new **website** lead is POSTed as:
 
 ```json
-{ "event": "lead.created", "lead": { "id": "…", "createdAt": "…", "status": "new", "name": "…", "email": "…", "phone": "…",
-  "location": "…", "renovationType": "…", "budget": "…", "timeline": "…", "description": "…", "attachments": [ … ], "notes": [] } }
+{ "event": "lead.created", "lead": {
+    "id": "…", "createdAt": "…", "updatedAt": "…", "status": "new",
+    "source": "instagram", "sourceName": "Instagram", "campaign": "Spring Kitchens",
+    "name": "…", "email": "…", "phone": "…", "location": "…", "renovationType": "…",
+    "budget": "…", "timeline": "…", "description": "…", "consentAt": "…",
+    "attachments": [ { "id": "…", "originalName": "…", "mimeType": "image/jpeg", "size": 123456 } ],
+    "consultationAt": null, "estimateAmount": null, "nextFollowUpAt": null, "notes": [] } }
 ```
 
-Point it at Zapier, Make, n8n or a CRM's inbound webhook to create contacts or deals and to send email alerts. Verify the `X-Webhook-Secret` header on the receiving side. Request metadata (IP address, user agent) is never sent.
+- **Compatible with earlier automations.** The field names match the payload sent before Milestone 3, so existing Zapier, Make or n8n flows keep working. `sourceName` and `campaign` are new, and `source` is now the lead source's key (`website`, `instagram`, …).
+- Use it for alerts (email or text the team) or to copy leads elsewhere. Verify the `X-Webhook-Secret` header on the receiving side.
+- The request's IP address and user agent are never sent. Photos stay on the server; staff view them in the dashboard.
+- A failing webhook never loses a lead. The lead is stored first, and the failure is logged.
 
-## 2. Admin API (interim)
+## 2. Tracking links for marketing
 
-These bearer-token endpoints are a stop-gap. They are replaced by session-authenticated, role-checked endpoints when staff sign-in (Milestone 2) and lead management (Milestone 3) arrive.
+Every campaign under **Marketing & Lead Sources → Campaigns** has a ready-made link:
 
-Set `ADMIN_API_TOKEN` to a long random value. Then:
-
-```bash
-curl -H "Authorization: Bearer $TOKEN" https://your-domain.com/api/leads?status=new
-curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"status":"consultation_scheduled","consultationAt":"2027-01-15T15:00:00Z","note":"Site visit booked"}' \
-  https://your-domain.com/api/leads/<id>
+```
+https://your-domain.com/?utm_source=<source key>&utm_campaign=<campaign code>
 ```
 
-Updatable fields: `status`, `consultationAt`, `estimateAmount`, `nextFollowUpAt`, `note` (appended to the notes history).
+Use it in ads, social posts, newsletters and QR codes. The website remembers the campaign for 30 days, in the visitor's own browser only. Enquiries are then credited to that campaign and source automatically. Other `utm_*` parameters, `gclid` and `fbclid` are recorded too, and shown on the lead page.
 
-The statuses are `new`, `contacted`, `consultation_scheduled`, `estimate_sent`, `won`, `lost` and `archived`.
+## 3. Moving older leads in
 
-## 3. Custom notifier or repository (code)
+- **JSON-file leads** (the retired `LEAD_STORAGE=json` setting) are imported with:
 
-- **Email notifications:** implement `LeadNotifier` in `apps/api/src/notifications/` (for example with an SMTP library or a transactional email provider) and register it in `createNotifiers()`. Keep credentials in `.env`.
-- **Direct CRM sync:** implement a notifier that calls the CRM's API. Alternatively, implement `LeadRepository` if the CRM should be the system of record.
-- **PostgreSQL:** the `leads` table (migration `db/migrations/0001_baseline_leads.sql`) is indexed for status, follow-up and email queries. Use `LEAD_STORAGE=postgres`; the JSON-file store is deprecated. Customers, opportunities, estimates and activities arrive as CRM modules (see [ROADMAP.md](ROADMAP.md)).
+  ```bash
+  npm run leads -- import-json                      # development; reads STORAGE_DIR/leads
+  sudo -u velluto node /srv/velluto/app/apps/api/dist/leads.js import-json   # on the server
+  ```
 
-## Not yet implemented
+  It is safe to run more than once: leads already imported are skipped. Ids, notes and photos are kept.
+- **Leads in PostgreSQL before Milestone 3** are converted automatically by migration `0003` (see [db/SCHEMA_CHANGELOG.md](../db/SCHEMA_CHANGELOG.md)).
+- **Spreadsheets or another CRM:** there is no importer yet. Leads can be entered with **New lead** in the dashboard. A CSV import can be added if needed.
+
+## Removed in Milestone 3
+
+The interim `ADMIN_API_TOKEN` endpoints (`GET`/`PATCH /api/leads` with a bearer token) no longer exist. The same data is available to signed-in staff in the dashboard, with permissions and an activity history. If `ADMIN_API_TOKEN` is still set, the API logs a warning at start-up, and the line can be deleted from `.env`.
+
+## For developers
+
+- **Lead API:** signed-in endpoints under `/api/leads` and `/api/marketing`. See [LEADS.md](LEADS.md#api).
+- **Notifications:** implement `LeadNotifier` in `apps/api/src/notifications/` (for example for SMS) and register it in `createNotifiers()`. Keep credentials in `.env`.
+
+## Still to come
 
 These arrive as Growth Engine modules (see [ROADMAP.md](ROADMAP.md)):
 
-- Lead inbox in the staff dashboard (Milestone 3). The dashboard shell itself is live at `/admin/` from Milestone 1.
+- Converting won leads into customers and projects (Milestones 4–7)
 - Calendar-based consultation booking (Milestone 9)
 - Outbound email through the business's own SMTP server (Milestone 11)
-
-The data model and API are shaped to add each one without breaking changes.
