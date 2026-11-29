@@ -1,0 +1,13 @@
+{
+  "name": "@velluto/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isomorphic TypeScript shared by the website, the dashboard and the API: form options, limits and API contracts. No Node or DOM APIs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

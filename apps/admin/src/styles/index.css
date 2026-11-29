@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-onyx-900 font-sans text-[0.9375rem] leading-relaxed text-ivory antialiased; }
+  ::selection { @apply bg-gold/30 text-ivory; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-gold; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-white/[0.07] bg-onyx-800 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset]; }
+  .eyebrow { @apply text-[0.68rem] font-medium uppercase tracking-eyebrow text-gold; }
+  .page-title { @apply font-display text-[2.1rem] font-light leading-tight tracking-tight text-ivory sm:text-[2.5rem]; }
+  .section-title { @apply text-[0.72rem] font-semibold uppercase tracking-[0.18em] text-ivory-muted; }
+
+  .badge { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.72rem] font-medium ring-1 ring-inset; }
+  .badge-teal { @apply badge bg-teal-600/20 text-teal-300 ring-teal-400/25; }
+  .badge-gold { @apply badge bg-gold/10 text-gold-light ring-gold/25; }
+  .badge-danger { @apply badge bg-danger-muted text-danger ring-danger/30; }
+  .badge-neutral { @apply badge bg-white/5 text-ivory-muted ring-white/10; }
+
+  .icon-tile { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold ring-1 ring-inset ring-gold/20; }
+
+  .btn-ghost { @apply inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-ivory-muted transition-colors hover:bg-white/5 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-50; }
+  .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-md text-ivory-muted transition-colors hover:bg-white/5 hover:text-ivory; }
+
+  .nav-link { @apply relative flex items-center gap-3 rounded-md px-3 py-2 text-[0.875rem] text-ivory-muted transition-colors hover:bg-white/[0.04] hover:text-ivory; }
+  .nav-link-active { @apply bg-gold/10 text-gold-light before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-gold; }
+
+  .skip-link { @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-gold focus:px-4 focus:py-2 focus:text-onyx; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}

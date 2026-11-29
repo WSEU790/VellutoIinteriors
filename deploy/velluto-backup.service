@@ -1,0 +1,15 @@
+# Installed by deploy/setup-vps.sh. Runs deploy/backup-db.sh; triggered by velluto-backup.timer.
+# Run a backup now:   sudo systemctl start velluto-backup
+# See the result:     journalctl -u velluto-backup -n 50 --no-pager
+[Unit]
+Description=Velluto Growth Engine database and uploads backup
+After=postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/velluto/app/deploy/backup-db.sh --label nightly
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+NoNewPrivileges=true

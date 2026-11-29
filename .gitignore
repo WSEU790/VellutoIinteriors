@@ -1,12 +1,14 @@
 node_modules/
 dist/
-server/dist/
 .env
 .env.*
 !.env.example
 storage/
+backups/
 *.log
+*.tsbuildinfo
 .DS_Store
+Thumbs.db
 coverage/
 .vscode/*
 !.vscode/extensions.json

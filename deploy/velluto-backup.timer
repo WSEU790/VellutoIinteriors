@@ -1,0 +1,12 @@
+# Installed by deploy/setup-vps.sh. Nightly at about 03:15 US Eastern time.
+# Next run:  systemctl list-timers velluto-backup.timer
+[Unit]
+Description=Nightly Velluto Growth Engine backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 America/New_York
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

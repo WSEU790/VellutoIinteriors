@@ -1,0 +1,11 @@
+{
+  "name": "@velluto/brand",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Velluto design tokens and the Tailwind preset shared by the website and the dashboard.",
+  "type": "module",
+  "exports": {
+    ".": "./tokens.js",
+    "./tailwind-preset": "./tailwind-preset.js"
+  }
+}

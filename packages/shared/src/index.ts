@@ -1,0 +1,9 @@
+/**
+ * @velluto/shared — code the browser apps and the API must agree on.
+ *
+ * Rules: no Node or DOM APIs, no app imports. Relative imports use `.js`
+ * extensions so the same source works under Node, Vite and esbuild.
+ */
+export * from './leadOptions.js';
+export * from './api/errors.js';
+export * from './api/health.js';

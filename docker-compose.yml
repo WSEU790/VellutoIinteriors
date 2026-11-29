@@ -1,0 +1,31 @@
+# Optional local PostgreSQL for development (Docker Desktop on Windows/macOS,
+# or Docker Engine on Linux). Not used in production.
+#
+#   docker compose up -d db      start (creates databases velluto and velluto_test)
+#   docker compose down          stop (data is kept in the "pgdata" volume)
+#   docker compose down -v       stop and DELETE all local data
+#
+# Credentials come from POSTGRES_DEV_PASSWORD in the root .env (default below,
+# development only). The port is bound to localhost and is never exposed to
+# your network. Change POSTGRES_DEV_PORT if a native PostgreSQL already uses 5432.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: velluto
+      POSTGRES_PASSWORD: ${POSTGRES_DEV_PASSWORD:-velluto_dev_only}
+      POSTGRES_DB: velluto
+    ports:
+      - "127.0.0.1:${POSTGRES_DEV_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/dev/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U velluto -d velluto"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

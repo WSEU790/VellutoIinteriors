@@ -1,0 +1,14 @@
+# Keep LF line endings in the repository and in every checkout, including on
+# Windows. Shell scripts that run on the VPS break with CRLF endings, and the
+# migration runner checksums SQL files.
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.heic binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
+*.dump binary

@@ -1,0 +1,113 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import type { DependencyCheck } from '@velluto/shared';
+import type { Config } from './config/env.js';
+import type { Logger } from './lib/logger.js';
+import type { LeadRepository } from './repositories/LeadRepository.js';
+import type { LeadNotifier } from './notifications/notifier.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { errorHandler, notFoundHandler } from './middleware/errors.js';
+import { healthRouter } from './routes/health.js';
+import { leadsRouter } from './routes/leads.js';
+
+export interface AppDeps {
+  config: Config;
+  logger: Logger;
+  probeDatabase: () => Promise<DependencyCheck>;
+  leadRepository: LeadRepository;
+  notifiers: LeadNotifier[];
+  version: string;
+  /** `Date.now()` at process start; defaults to now. */
+  startedAt?: number;
+}
+
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+
+/**
+ * Serves a built single-page app from `dir` under `mountPath`, with an
+ * index.html fallback for client-side routes. Paths with a file extension
+ * that don't exist get a 404 rather than the HTML shell.
+ */
+function mountSpa(app: Express, mountPath: string, dir: string, opts: { private: boolean }): boolean {
+  const indexFile = path.join(dir, 'index.html');
+  if (!existsSync(indexFile)) return false;
+  const router = express.Router();
+  const privateHeaders = (res: express.Response) => {
+    if (opts.private) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  };
+  router.use(
+    express.static(dir, {
+      index: false,
+      setHeaders(res, filePath) {
+        privateHeaders(res);
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', IMMUTABLE);
+        else res.setHeader('Cache-Control', opts.private ? 'no-cache' : 'public, max-age=3600');
+      },
+    }),
+  );
+  router.get('*', (req, res, next) => {
+    if (path.extname(req.path)) return next();
+    privateHeaders(res);
+    res.setHeader('Cache-Control', opts.private ? 'no-store' : 'no-cache');
+    res.sendFile(indexFile);
+  });
+  app.use(mountPath, router);
+  return true;
+}
+
+/**
+ * Builds the Express application. All dependencies are passed in, so tests can
+ * run the real middleware stack against fakes without a database or network.
+ */
+export function createApp(deps: AppDeps): Express {
+  const { config } = deps;
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+
+  app.use(requestLogger(deps.logger));
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          frameAncestors: ["'none'"],
+          objectSrc: ["'none'"],
+          upgradeInsecureRequests: config.isProd ? [] : null,
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+  if (config.corsOrigins.length) app.use('/api', cors({ origin: config.corsOrigins }));
+  app.use(express.json({ limit: '64kb' }));
+
+  // ---- REST API ----
+  app.use(
+    '/api/health',
+    healthRouter({
+      probeDatabase: deps.probeDatabase,
+      version: deps.version,
+      environment: config.nodeEnv,
+      startedAt: deps.startedAt ?? Date.now(),
+    }),
+  );
+  app.use('/api/leads', leadsRouter(deps.leadRepository, deps.notifiers));
+  app.use('/api', notFoundHandler);
+
+  // ---- Front ends (production builds; in development Vite serves them) ----
+  if (!mountSpa(app, '/admin', config.adminDistDir, { private: true })) app.use('/admin', notFoundHandler);
+  mountSpa(app, '/', config.webDistDir, { private: false });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

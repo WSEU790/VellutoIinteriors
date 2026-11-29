@@ -1,15 +1,21 @@
+# Reference copy. deploy/setup-vps.sh writes /etc/systemd/system/velluto.service
+# with the same settings; keep the two in sync.
 [Unit]
-Description=Velluto Interiors website and API
-After=network.target
+Description=Velluto Growth Engine (website, dashboard and API)
+After=network.target postgresql.service
+Wants=postgresql.service
 
 [Service]
 Type=simple
 User=velluto
 WorkingDirectory=/srv/velluto/app
 EnvironmentFile=/srv/velluto/app/.env
-ExecStart=/usr/bin/node server/dist/index.js
+ExecStart=/usr/bin/node --enable-source-maps apps/api/dist/server.js
 Restart=on-failure
 RestartSec=5
+# SIGTERM lets in-flight requests finish (up to 10 s) before the process exits.
+KillSignal=SIGTERM
+TimeoutStopSec=15
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true
