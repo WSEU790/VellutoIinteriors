@@ -8,5 +8,5 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["src", "scripts/generate-sitemap.ts", "vite.config.ts"]
+  "include": ["src", "scripts/generate-sitemap.ts", "scripts/seo-files.ts", "vite.config.ts"]
 }

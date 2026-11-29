@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run sitemap && vite build",
+    "build": "vite build && npm run sitemap",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "sitemap": "tsx scripts/generate-sitemap.ts",

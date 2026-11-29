@@ -135,7 +135,7 @@ npm start           # serves the built website, dashboard and API on http://loca
 | `npm run users -- reset-link --email …` | Print a new setup or password-reset link for an account (recovery) |
 | `npm run users -- list` | List staff accounts, roles and status |
 | `npm run leads -- import-json` | One-time import of leads saved by the retired JSON-file store (safe to re-run) |
-| `npm run images` / `npm run sitemap` | Regenerate the website's sample illustrations or its sitemap and robots.txt |
+| `npm run images` / `npm run sitemap` | Regenerate the website's sample illustrations, or write its sitemap.xml and robots.txt into `apps/web/dist` (the build does this; the dev server generates them on request) |
 
 ## Repository layout
 
