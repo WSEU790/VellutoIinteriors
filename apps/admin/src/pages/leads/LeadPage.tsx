@@ -1,10 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Mail, MessageSquare, Pencil, Phone } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Handshake, MapPin, Pencil } from 'lucide-react';
 import {
+  customerNumber,
   LEAD_STATUS_INFO,
   LEAD_STATUSES,
-  LOGGABLE_ACTIVITY_KINDS,
   LOST_REASON_LABELS,
   LOST_REASONS,
   type AssigneesResponse,
@@ -13,41 +13,19 @@ import {
   type LeadDetailResponse,
   type LeadSourceInfo,
   type LeadStatus,
-  type LoggableActivityKind,
   type LostReason,
 } from '@velluto/shared';
 import { useAuth } from '../../auth/AuthProvider';
-import { ApiError, apiPatch, apiPost } from '../../lib/api';
+import { ApiError, apiPatch } from '../../lib/api';
 import { useApiData } from '../../lib/useApiData';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { centsToInput, daysFromToday, formatDate, fromDateInput, fromDateTimeInput, parseMoney, toDateInput, toDateTimeInput } from '../../lib/format';
 import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
+import { Card, ContactButtons, Detail, LogActivityForm, Timeline } from '../../components/record';
 import { FollowUpLabel, LeadStatusBadge, describeActivity } from '../../components/leads';
+import { ConvertLeadDialog } from './ConvertLeadDialog';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
-const KIND_LABEL: Record<LoggableActivityKind, string> = { note: 'Note', call: 'Call', email: 'Email', meeting: 'Meeting' };
-
-function Card({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="card p-5" aria-label={title}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="section-title">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-ivory-dim">{label}</dt>
-      <dd className="mt-0.5 text-ivory">{value || <span className="text-ivory-dim">—</span>}</dd>
-    </div>
-  );
-}
-
 const ATTRIBUTION_LABELS: Record<string, string> = {
   utm_source: 'utm_source',
   utm_medium: 'utm_medium',
@@ -74,6 +52,8 @@ export default function LeadPage() {
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [losing, setLosing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const canConvert = canWrite && can('customers:write');
 
   const save = async (key: string, patch: Record<string, unknown>, done?: string) => {
     setBusy(key);
@@ -104,7 +84,6 @@ export default function LeadPage() {
   }
 
   const { lead, activities, possibleDuplicates } = data;
-  const digits = lead.phone?.replace(/[^\d+]/g, '') ?? '';
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -122,26 +101,7 @@ export default function LeadPage() {
           {lead.viaWebsite ? 'Website enquiry' : `Entered by ${lead.createdBy?.fullName ?? 'staff'}`} · {formatDateTime(lead.createdAt)} · {lead.source.name}
           {lead.campaign && ` · ${lead.campaign.name}`}
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {lead.phone && (
-            <>
-              <a href={`tel:${digits}`} className="btn-secondary px-3 py-2">
-                <Phone className="h-4 w-4" aria-hidden="true" />
-                Call {lead.phone}
-              </a>
-              <a href={`sms:${digits}`} className="btn-secondary px-3 py-2">
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                Text
-              </a>
-            </>
-          )}
-          {lead.email && (
-            <a href={`mailto:${lead.email}`} className="btn-secondary px-3 py-2">
-              <Mail className="h-4 w-4" aria-hidden="true" />
-              {lead.email}
-            </a>
-          )}
-        </div>
+        <ContactButtons phone={lead.phone} email={lead.email} />
       </header>
 
       {message && (
@@ -224,35 +184,16 @@ export default function LeadPage() {
           )}
 
           <Card title="Timeline">
-            {canWrite && <LogActivity leadId={lead.id} onLogged={setData} />}
-            <ol className="mt-2 space-y-4">
-              {activities.map((a) => {
-                const { icon: Icon, title, lines } = describeActivity(a);
-                return (
-                  <li key={a.id} className="flex gap-3">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.04] text-ivory-dim ring-1 ring-white/[0.06]">
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0 flex-1 text-sm">
-                      <p className="text-ivory">{title}</p>
-                      {lines.map((line, i) => (
-                        <p key={i} className="whitespace-pre-line text-ivory-muted">
-                          {line}
-                        </p>
-                      ))}
-                      <p className="mt-0.5 text-xs text-ivory-dim">
-                        {formatDateTime(a.occurredAt)}
-                        {a.author && a.kind !== 'created' && ` · ${a.author.fullName}`}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+            {canWrite && <LogActivityForm<LeadDetailResponse> path={`/api/leads/${lead.id}/activities`} onLogged={setData} />}
+            <Timeline
+              items={activities.map((a) => ({ id: a.id, ...describeActivity(a), occurredAt: a.occurredAt, byline: a.kind === 'created' ? null : a.author?.fullName }))}
+            />
           </Card>
         </div>
 
         <aside className="space-y-6">
+          <CustomerCard lead={lead} canConvert={canConvert} onConvert={() => setConverting(true)} />
+
           <Card title="Next step">
             <FollowUpLabel iso={lead.nextFollowUpAt} className="mb-3" />
             {canWrite ? (
@@ -361,8 +302,57 @@ export default function LeadPage() {
           }}
         />
       )}
+      {converting && (
+        <ConvertLeadDialog
+          lead={lead}
+          onClose={() => setConverting(false)}
+          onConverted={(d) => {
+            setData(d);
+            setConverting(false);
+            setMessage({ tone: 'success', text: `Linked to customer ${customerNumber(d.lead.customer!.number)}.` });
+          }}
+        />
+      )}
       {editing && <EditDetailsDialog lead={lead} onClose={() => setEditing(false)} onSaved={(d) => (setData(d), setEditing(false))} />}
     </div>
+  );
+}
+
+/** Who the lead became: the linked customer, or a prompt to convert it. */
+function CustomerCard({ lead, canConvert, onConvert }: { lead: LeadDetail; canConvert: boolean; onConvert: () => void }) {
+  if (lead.customer) {
+    return (
+      <Card title="Customer">
+        <Link to={`/customers/${lead.customer.id}`} className="font-medium text-gold-light hover:underline">
+          {customerNumber(lead.customer.number)} {lead.customer.name}
+        </Link>
+        {lead.property && (
+          <p className="mt-1 flex items-start gap-1.5 text-sm text-ivory-muted">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {lead.property.address}
+          </p>
+        )}
+      </Card>
+    );
+  }
+  if (!canConvert) {
+    return (
+      <Card title="Customer">
+        <p className="text-sm text-ivory-dim">Not linked to a customer yet.</p>
+      </Card>
+    );
+  }
+  const won = lead.status === 'won';
+  return (
+    <Card title="Customer">
+      <p className={`mb-3 text-sm ${won ? 'text-gold-light' : 'text-ivory-dim'}`}>
+        {won ? 'This lead is won. Convert it to a customer to keep their properties and history together.' : 'Not linked to a customer yet. Convert when a consultation is booked or the job is won.'}
+      </p>
+      <button type="button" className={won ? 'btn-primary' : 'btn-secondary'} onClick={onConvert}>
+        <Handshake className="h-4 w-4" aria-hidden="true" />
+        Convert to customer
+      </button>
+    </Card>
   );
 }
 
@@ -386,59 +376,6 @@ function MoneyField({ lead, onSave }: { lead: LeadDetail; onSave: (cents: number
       error={error}
       hint="Used for won value in the marketing report."
     />
-  );
-}
-
-function LogActivity({ leadId, onLogged }: { leadId: string; onLogged: (d: LeadDetailResponse) => void }) {
-  const [kind, setKind] = useState<LoggableActivityKind>('note');
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      onLogged(await apiPost<LeadDetailResponse>(`/api/leads/${leadId}/activities`, { kind, body }));
-      setBody('');
-    } catch (err) {
-      setError(err instanceof ApiError ? (Object.values(err.fieldErrors)[0] ?? err.message) : 'Something went wrong.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form onSubmit={(e) => void submit(e)} className="mb-5 space-y-2 border-b border-white/[0.07] pb-5" aria-label="Log activity">
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Activity type">
-        {LOGGABLE_ACTIVITY_KINDS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={kind === k}
-            onClick={() => setKind(k)}
-            className={`rounded-md px-3 py-1 text-sm transition-colors ${kind === k ? 'bg-gold/15 text-gold-light' : 'text-ivory-muted hover:bg-white/5 hover:text-ivory'}`}
-          >
-            {KIND_LABEL[k]}
-          </button>
-        ))}
-      </div>
-      <label className="sr-only" htmlFor="activity-body">
-        {KIND_LABEL[kind]} details
-      </label>
-      <textarea
-        id="activity-body"
-        className="input min-h-[4.5rem]"
-        placeholder={kind === 'call' ? 'What was discussed?' : kind === 'meeting' ? 'Where, who, what was agreed?' : kind === 'email' ? 'What was sent or received?' : 'Add a note…'}
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        maxLength={4000}
-      />
-      {error && <p className="text-xs text-danger">{error}</p>}
-      <button type="submit" className="btn-primary px-3 py-2" disabled={busy || !body.trim()}>
-        {busy && <Spinner />}
-        Add to timeline
-      </button>
-    </form>
   );
 }
 

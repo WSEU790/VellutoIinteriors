@@ -95,7 +95,8 @@ export const modules: ModuleDef[] = [
       'Enrolment in property maintenance programmes',
     ],
     milestone: 4,
-    status: 'planned',
+    status: 'available',
+    permission: 'customers:read',
   },
   {
     number: 4,

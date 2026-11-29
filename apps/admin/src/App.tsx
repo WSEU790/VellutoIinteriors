@@ -14,6 +14,8 @@ import SettingsLayout from './pages/settings/SettingsLayout';
 import UsersPage from './pages/settings/UsersPage';
 import LeadsPage from './pages/leads/LeadsPage';
 import LeadPage from './pages/leads/LeadPage';
+import CustomersPage from './pages/customers/CustomersPage';
+import CustomerPage from './pages/customers/CustomerPage';
 import { CampaignsPage, MarketingLayout, MarketingReportPage, SourcesPage } from './pages/marketing/MarketingPages';
 
 function SettingsHome() {
@@ -70,6 +72,22 @@ export default function App() {
           element={
             <RequirePermission permission="leads:read">
               <LeadPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="customers"
+          element={
+            <RequirePermission permission="customers:read">
+              <CustomersPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="customers/:id"
+          element={
+            <RequirePermission permission="customers:read">
+              <CustomerPage />
             </RequirePermission>
           }
         />

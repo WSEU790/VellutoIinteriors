@@ -41,7 +41,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="shrink-0 border-t border-white/[0.06] px-5 py-4 text-[0.72rem] leading-snug text-ivory-dim">
         <p className="text-ivory-muted">Velluto Interiors LLC</p>
-        <p>Milestone 3 · Leads &amp; marketing</p>
+        <p>Milestone 4 · Customers &amp; properties</p>
       </div>
     </div>
   );
