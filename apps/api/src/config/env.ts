@@ -30,19 +30,32 @@ const envSchema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   MIGRATIONS_DIR: z.string().optional(),
 
-  LEAD_STORAGE: z.enum(['json', 'postgres']).default('json'),
+  BUSINESS_TIMEZONE: z
+    .string()
+    .default('America/New_York')
+    .refine(isTimeZone, 'must be an IANA time zone such as America/New_York'),
   STORAGE_DIR: z.string().default('./storage'),
   UPLOAD_MAX_FILES: z.coerce.number().int().min(0).max(20).default(6),
   UPLOAD_MAX_MB: z.coerce.number().positive().max(50).default(10),
   LEAD_WEBHOOK_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).optional(),
   LEAD_WEBHOOK_SECRET: z.string().optional(),
-  ADMIN_API_TOKEN: z.string().optional(),
 
   WEB_DIST_DIR: z.string().optional(),
   ADMIN_DIST_DIR: z.string().optional(),
-  /** Replaced by WEB_DIST_DIR in Milestone 1; read only to warn about it. */
+  /** Retired settings, read only to warn about them. */
   STATIC_DIR: z.string().optional(),
+  LEAD_STORAGE: z.string().optional(),
+  ADMIN_API_TOKEN: z.string().optional(),
 });
+
+function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
@@ -67,13 +80,13 @@ export interface Config {
   databaseUrl: string | undefined;
   databasePoolMax: number;
   migrationsDir: string;
-  leadStorage: 'json' | 'postgres';
+  /** Used for "due today" and report date ranges. */
+  businessTimeZone: string;
   storageDir: string;
   uploadMaxFiles: number;
   uploadMaxBytes: number;
   webhookUrl: string | undefined;
   webhookSecret: string | undefined;
-  adminToken: string | undefined;
   webDistDir: string;
   adminDistDir: string;
   /** Non-fatal configuration problems, logged at start-up. */
@@ -110,8 +123,13 @@ export function loadConfig(source: Record<string, string | undefined>, root = pr
 
   const warnings: string[] = [];
   if (env.STATIC_DIR) warnings.push('STATIC_DIR is no longer used and is ignored. Remove it from .env (the website build now lives in apps/web/dist).');
-  if (env.ADMIN_API_TOKEN && env.ADMIN_API_TOKEN.length < 32) warnings.push('ADMIN_API_TOKEN is shorter than 32 characters. Generate a stronger one with: openssl rand -hex 32');
-  if (env.LEAD_STORAGE === 'json') warnings.push('LEAD_STORAGE=json is deprecated and will be removed when the CRM lead module arrives. Set LEAD_STORAGE=postgres.');
+  if (env.ADMIN_API_TOKEN) warnings.push('ADMIN_API_TOKEN is no longer used: the lead endpoints now require staff sign-in. Remove it from .env.');
+  if (env.LEAD_STORAGE) {
+    warnings.push(
+      'LEAD_STORAGE is no longer used: leads are always stored in PostgreSQL. Remove it from .env.' +
+        (env.LEAD_STORAGE === 'json' ? ' Import any JSON-file leads once with: npm run leads -- import-json' : ''),
+    );
+  }
 
   return {
     nodeEnv: env.NODE_ENV,
@@ -133,13 +151,12 @@ export function loadConfig(source: Record<string, string | undefined>, root = pr
     databaseUrl: env.DATABASE_URL,
     databasePoolMax: env.DATABASE_POOL_MAX,
     migrationsDir: fromRoot(env.MIGRATIONS_DIR ?? path.join('db', 'migrations')),
-    leadStorage: env.LEAD_STORAGE,
+    businessTimeZone: env.BUSINESS_TIMEZONE,
     storageDir: fromRoot(env.STORAGE_DIR),
     uploadMaxFiles: env.UPLOAD_MAX_FILES,
     uploadMaxBytes: Math.round(env.UPLOAD_MAX_MB * 1024 * 1024),
     webhookUrl: env.LEAD_WEBHOOK_URL,
     webhookSecret: env.LEAD_WEBHOOK_SECRET,
-    adminToken: env.ADMIN_API_TOKEN,
     webDistDir: fromRoot(env.WEB_DIST_DIR ?? path.join('apps', 'web', 'dist')),
     adminDistDir: fromRoot(env.ADMIN_DIST_DIR ?? path.join('apps', 'admin', 'dist')),
     warnings,

@@ -14,8 +14,6 @@ export default defineConfig({
       ...loadEnv('test', repoRoot, 'TEST_'),
       NODE_ENV: 'test',
       LOG_LEVEL: 'silent',
-      LEAD_STORAGE: 'json',
-      ADMIN_API_TOKEN: 'test-admin-token-0123456789abcdef0123456789abcdef',
     },
     // Database tests share one PostgreSQL instance (and its advisory lock).
     fileParallelism: false,

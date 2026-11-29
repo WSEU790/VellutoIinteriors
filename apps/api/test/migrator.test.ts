@@ -188,6 +188,51 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     expect(rows).toEqual([{ name: 'Existing Lead' }]);
   });
 
+  it('upgrades a Milestone 2 database with legacy leads through 0003 without losing data', async () => {
+    const pool = poolFor();
+    // Bring the database to the Milestone 2 schema only.
+    const m2 = await fixtures({});
+    for (const f of ['0001_baseline_leads.sql', '0002_identity_access.sql']) {
+      await writeFile(path.join(m2, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m2);
+    await pool.query(`
+      INSERT INTO leads (id, created_at, status, name, email, phone, location, renovation_type, budget, timeline, description, consent_at, estimate_amount, notes)
+      VALUES
+        ('11111111-1111-4111-8111-111111111111', now() - interval '10 days', 'estimate_sent', 'Ana Lopez', 'ana@example.com', '(561) 555-0101',
+         'Boca Raton', 'Kitchen', '$50k', 'Soon', 'Full kitchen', now(), 84500.50,
+         '[{"at":"2026-11-20T15:00:00Z","text":"Called, site visit booked"},{"at":"2026-11-22T10:30:00Z","text":"Estimate emailed"},{"at":"2026-11-23T10:30:00Z","text":"  "}]'),
+        ('22222222-2222-4222-8222-222222222222', now() - interval '3 days', 'lost', 'Ben Ortiz', 'ben@example.com', '954-555-0102',
+         'Fort Lauderdale', 'Bath', '$20k', 'Now', 'Bath', now(), NULL, '[]')`);
+
+    // The real repository migrations bring it the rest of the way.
+    const result = await migrate(pool, REPO_MIGRATIONS);
+    expect(result.applied.map((m) => m.version)).toContain('0003');
+
+    const { rows: leads } = await pool.query(
+      `SELECT l.name, s.key AS source, l.estimated_value_cents::int AS cents, l.lost_reason, l.phone_digits
+         FROM leads l JOIN lead_sources s ON s.id = l.source_id ORDER BY l.name`,
+    );
+    expect(leads).toEqual([
+      { name: 'Ana Lopez', source: 'website', cents: 8450050, lost_reason: null, phone_digits: '5615550101' },
+      { name: 'Ben Ortiz', source: 'website', cents: null, lost_reason: 'other', phone_digits: '9545550102' },
+    ]);
+    const { rows: timeline } = await pool.query(
+      `SELECT kind, body, occurred_at FROM lead_activities WHERE lead_id = '11111111-1111-4111-8111-111111111111' ORDER BY occurred_at`,
+    );
+    expect(timeline.map((a) => [a.kind, a.body])).toEqual([
+      ['created', null],
+      ['note', 'Called, site visit booked'],
+      ['note', 'Estimate emailed'],
+    ]);
+    expect(timeline[1].occurred_at.toISOString()).toBe('2026-11-20T15:00:00.000Z');
+    const { rows: cols } = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'leads' AND column_name IN ('notes', 'source', 'estimate_amount')`,
+      [schema],
+    );
+    expect(cols).toEqual([]);
+  });
+
   it('rolls back a failing migration completely and keeps earlier ones', async () => {
     const pool = poolFor();
     const dir = await fixtures({

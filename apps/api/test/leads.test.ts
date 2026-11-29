@@ -1,13 +1,15 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { BUDGET_RANGES, RENOVATION_TYPES, TIMELINES } from '@velluto/shared';
+import { parseAttribution } from '../src/leads/schemas.js';
 import { makeApp } from './helpers.js';
 
 /**
- * Regression tests for the existing website lead intake, which must keep
- * working unchanged through the monorepo move.
+ * Website intake checks that happen before anything is stored, and access
+ * control for the staff endpoints. These need no database; the full flows
+ * are in leads.integration.test.ts.
  */
-const valid = {
+export const validLead = {
   name: 'Jane Homeowner',
   email: 'Jane@Example.com',
   phone: '(561) 555-0142',
@@ -25,65 +27,65 @@ function submit(app: Parameters<typeof request>[0], fields: Record<string, strin
   return req;
 }
 
-const auth = () => `Bearer ${process.env.ADMIN_API_TOKEN}`;
-
-describe('POST /api/leads', () => {
-  it('stores a valid consultation request and notifies', async () => {
-    const { app, leadRepository, notified } = makeApp();
-    const res = await submit(app, valid).expect(201);
-    expect(res.body).toEqual({ id: expect.any(String), receivedAt: expect.any(String) });
-
-    const stored = await leadRepository.get(res.body.id);
-    expect(stored).toMatchObject({ status: 'new', source: 'website', email: 'jane@example.com', name: 'Jane Homeowner', attachments: [] });
-    expect(notified.map((l) => l.id)).toEqual([res.body.id]);
-  });
-
+describe('POST /api/leads (website form) before storage', () => {
   it('returns field errors for invalid input', async () => {
-    const { app, leadRepository } = makeApp();
-    const res = await submit(app, { ...valid, email: 'not-an-email', phone: '123', consent: 'false' }).expect(422);
+    const { app, notified } = makeApp();
+    const res = await submit(app, { ...validLead, email: 'not-an-email', phone: '123', consent: 'false' }).expect(422);
     expect(Object.keys(res.body.fieldErrors).sort()).toEqual(['consent', 'email', 'phone']);
-    expect(leadRepository.leads.size).toBe(0);
+    expect(notified).toHaveLength(0);
   });
 
   it('silently discards honeypot submissions', async () => {
-    const { app, leadRepository } = makeApp();
-    const res = await submit(app, { ...valid, website: 'http://spam.example' }).expect(201);
+    const { app, notified } = makeApp();
+    const res = await submit(app, { ...validLead, website: 'http://spam.example' }).expect(201);
     expect(res.body.id).toBe('received');
-    expect(leadRepository.leads.size).toBe(0);
+    expect(notified).toHaveLength(0);
   });
 
   it('rejects uploads that are not real images', async () => {
     const { app } = makeApp();
-    const req = submit(app, valid).attach('images', Buffer.from('MZ fake executable'), { filename: 'photo.jpg', contentType: 'image/jpeg' });
-    const res = await req.expect(400);
+    const res = await submit(app, validLead)
+      .attach('images', Buffer.from('MZ fake executable payload'), { filename: 'photo.jpg', contentType: 'image/jpeg' })
+      .expect(400);
     expect(res.body.fieldErrors.images).toMatch(/JPG, PNG, WEBP or HEIC/);
   });
 });
 
-describe('admin lead endpoints (interim bearer token)', () => {
-  it('require the admin token', async () => {
-    const { app } = makeApp();
-    await request(app).get('/api/leads').expect(401);
-    await request(app).get('/api/leads').set('Authorization', 'Bearer wrong').expect(401);
-    await request(app).get('/api/leads').set('Authorization', auth()).expect(200);
+describe('attribution parsing', () => {
+  it('keeps known keys, trims and caps values, and drops everything else', () => {
+    expect(
+      parseAttribution(JSON.stringify({ utm_source: ' instagram ', utm_campaign: 'spring-kitchens', evil: '<script>', referrer: 'x'.repeat(500), gclid: 42 })),
+    ).toEqual({ utm_source: 'instagram', utm_campaign: 'spring-kitchens', referrer: 'x'.repeat(300) });
   });
 
-  it('list, read and update leads', async () => {
+  it('never throws on malformed input', () => {
+    for (const raw of [undefined, '', 'not json', '[]', 'null', '42', 'x'.repeat(5000)]) expect(parseAttribution(raw)).toEqual({});
+  });
+});
+
+describe('staff lead and marketing endpoints without a session', () => {
+  it.each([
+    ['GET', '/api/leads'],
+    ['GET', '/api/leads/summary'],
+    ['GET', '/api/leads/assignees'],
+    ['GET', `/api/leads/${crypto.randomUUID()}`],
+    ['GET', `/api/leads/${crypto.randomUUID()}/attachments/${crypto.randomUUID()}`],
+    ['GET', '/api/marketing/sources'],
+    ['GET', '/api/marketing/campaigns'],
+    ['GET', '/api/marketing/report'],
+  ])('%s %s answers 401', async (_method, url) => {
+    await request(makeApp().app).get(url).expect(401);
+  });
+
+  it('refuses cross-site writes before checking the session', async () => {
     const { app } = makeApp();
-    const { body: created } = await submit(app, valid).expect(201);
+    await request(app).post('/api/leads/manual').send({ name: 'x' }).expect(403);
+    await request(app).patch(`/api/leads/${crypto.randomUUID()}`).send({ status: 'won' }).expect(403);
+    await request(app).post('/api/marketing/campaigns').send({}).expect(403);
+  });
 
-    const list = await request(app).get('/api/leads?status=new').set('Authorization', auth()).expect(200);
-    expect(list.body.total).toBe(1);
-
-    const patched = await request(app)
-      .patch(`/api/leads/${created.id}`)
-      .set('Authorization', auth())
-      .send({ status: 'contacted', note: 'Called back, site visit next week' })
-      .expect(200);
-    expect(patched.body.status).toBe('contacted');
-    expect(patched.body.notes).toHaveLength(1);
-
-    await request(app).get('/api/leads/not-a-uuid').set('Authorization', auth()).expect(404);
-    await request(app).patch(`/api/leads/${created.id}`).set('Authorization', auth()).send({ status: 'bogus' }).expect(422);
+  it('no longer accepts the retired admin token', async () => {
+    const res = await request(makeApp().app).get('/api/leads').set('Authorization', 'Bearer test-admin-token-0123456789abcdef0123456789abcdef');
+    expect(res.status).toBe(401);
   });
 });

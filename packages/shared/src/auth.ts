@@ -17,16 +17,24 @@ export const ROLE_INFO: Record<Role, { label: string; description: string }> = {
 };
 
 /** Each module adds its permissions here and to ROLE_PERMISSIONS. */
-export const PERMISSIONS = ['users:read', 'users:manage', 'audit:read'] as const;
+export const PERMISSIONS = [
+  'users:read',
+  'users:manage',
+  'audit:read',
+  'leads:read',
+  'leads:write',
+  'marketing:read',
+  'marketing:manage',
+] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
-  admin: ['users:read', 'users:manage', 'audit:read'],
-  sales: [],
-  project_manager: [],
+  admin: PERMISSIONS,
+  sales: ['leads:read', 'leads:write', 'marketing:read'],
+  project_manager: ['leads:read'],
   field: [],
-  bookkeeper: [],
+  bookkeeper: ['marketing:read'],
 };
 
 export function permissionsFor(role: Role): Permission[] {

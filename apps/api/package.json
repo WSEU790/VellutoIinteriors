@@ -14,7 +14,8 @@
     "db:migrate": "tsx src/db/cli.ts up",
     "db:status": "tsx src/db/cli.ts status",
     "db:new": "tsx src/db/cli.ts new",
-    "users": "tsx src/cli/users.ts"
+    "users": "tsx src/cli/users.ts",
+    "leads": "tsx src/cli/leads.ts"
   },
   "dependencies": {
     "@velluto/shared": "*",

@@ -6,14 +6,17 @@ import cors from 'cors';
 import type { DependencyCheck } from '@velluto/shared';
 import type { Config } from './config/env.js';
 import type { Logger } from './lib/logger.js';
-import type { LeadRepository } from './repositories/LeadRepository.js';
+import type { LeadService } from './leads/service.js';
+import type { MarketingService } from './marketing/service.js';
+import { marketingRouter } from './marketing/routes.js';
 import type { LeadNotifier } from './notifications/notifier.js';
 import type { IdentityService } from './identity/service.js';
 import { loadSession, protectMutations } from './identity/http.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { healthRouter } from './routes/health.js';
-import { leadsRouter } from './routes/leads.js';
+import { publicLeadsRouter } from './leads/intake.js';
+import { staffLeadsRouter } from './leads/routes.js';
 import { authRouter, type AuthRateLimits } from './routes/auth.js';
 import { auditRouter, usersRouter } from './routes/users.js';
 
@@ -21,7 +24,8 @@ export interface AppDeps {
   config: Config;
   logger: Logger;
   probeDatabase: () => Promise<DependencyCheck>;
-  leadRepository: LeadRepository;
+  leads: LeadService;
+  marketing: MarketingService;
   notifiers: LeadNotifier[];
   identity: IdentityService;
   /** Override sign-in rate limits (tests only; production uses the defaults). */
@@ -107,11 +111,14 @@ export function createApp(deps: AppDeps): Express {
       startedAt: deps.startedAt ?? Date.now(),
     }),
   );
-  app.use('/api/leads', leadsRouter(deps.leadRepository, deps.notifiers));
+  // Public: the website's consultation form (POST /api/leads only).
+  app.use('/api/leads', publicLeadsRouter(deps.leads, deps.notifiers, config));
 
   // Staff endpoints: cookie sessions, CSRF checks, permission checks per route.
   const session = loadSession(deps.identity, config.session);
   const csrf = protectMutations(config.corsOrigins);
+  app.use('/api/leads', csrf, session, staffLeadsRouter(deps.leads));
+  app.use('/api/marketing', csrf, session, marketingRouter(deps.marketing));
   app.use('/api/auth', csrf, session, authRouter(deps.identity, config.session, deps.authRateLimits));
   app.use('/api/users', csrf, session, usersRouter(deps.identity));
   app.use('/api/audit-events', csrf, session, auditRouter(deps.identity));

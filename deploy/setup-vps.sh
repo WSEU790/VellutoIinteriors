@@ -135,7 +135,7 @@ VITE_PUBLIC_EMAIL=
 VITE_PUBLIC_INSTAGRAM_URL=
 
 CORS_ORIGINS=
-LEAD_STORAGE=postgres
+BUSINESS_TIMEZONE=America/New_York
 DATABASE_URL=$DB_URL
 STORAGE_DIR=$STORAGE_DIR
 UPLOAD_MAX_FILES=6
@@ -143,15 +143,16 @@ UPLOAD_MAX_MB=10
 
 LEAD_WEBHOOK_URL=
 LEAD_WEBHOOK_SECRET=
-ADMIN_API_TOKEN=$(openssl rand -hex 32)
 
 TRUST_PROXY=loopback
 EOF
 else
   log "Keeping existing $ENV_FILE"
-  if grep -q '^STATIC_DIR=' "$ENV_FILE"; then
-    warn "STATIC_DIR in $ENV_FILE is no longer used (the site now builds to apps/web/dist). You can delete that line."
-  fi
+  for retired in STATIC_DIR LEAD_STORAGE ADMIN_API_TOKEN; do
+    if grep -q "^$retired=" "$ENV_FILE"; then
+      warn "$retired in $ENV_FILE is no longer used. You can delete that line (see docs/DEPLOYMENT.md)."
+    fi
+  done
 fi
 chown "$APP_USER:$APP_USER" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
@@ -282,7 +283,6 @@ if curl -fsS "http://127.0.0.1:$PORT/api/health"; then
   echo "  Website:       https://$DOMAIN  (http:// until HTTPS is issued)"
   echo "  Dashboard:     https://$DOMAIN/admin/"
   echo "  Config:        $ENV_FILE   (re-run this script after editing)"
-  echo "  Admin token:   sudo grep ADMIN_API_TOKEN $ENV_FILE"
   echo "  Logs:          journalctl -u velluto -f"
   echo "  Backups:       $BACKUP_DIR (nightly; run now: sudo systemctl start velluto-backup)"
   echo "  Staff accounts: sudo -u $APP_USER node $APP_DIR/apps/api/dist/users.js list"

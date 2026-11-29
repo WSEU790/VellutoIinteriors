@@ -75,7 +75,12 @@ describe('roles and permissions', () => {
       expect(hasPermission(role, 'users:manage')).toBe(privileged);
       expect(hasPermission(role, 'audit:read')).toBe(privileged);
     }
-    expect(permissionsFor('owner')).toEqual(['users:read', 'users:manage', 'audit:read']);
+    expect(permissionsFor('owner')).toEqual(expect.arrayContaining(['users:read', 'users:manage', 'audit:read', 'leads:write', 'marketing:manage']));
+    expect(permissionsFor('field')).toEqual([]);
+    expect(hasPermission('sales', 'leads:write')).toBe(true);
+    expect(hasPermission('sales', 'marketing:manage')).toBe(false);
+    expect(hasPermission('project_manager', 'leads:write')).toBe(false);
+    expect(hasPermission('bookkeeper', 'marketing:read')).toBe(true);
     expect(hasPermission(null, 'users:read')).toBe(false);
   });
 });

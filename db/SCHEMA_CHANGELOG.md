@@ -20,6 +20,37 @@ Rules:
 
 ---
 
+## 0003_leads_and_sources (Milestone 3, 2026-11-29)
+
+**What:**
+
+- **New tables:**
+  - `lead_sources`, seeded with 13 defaults; `website` can't be deactivated
+  - `campaigns`: unique `code` used as `utm_campaign`, spend in cents
+  - `lead_activities`: append-only timeline; `UPDATE` is rejected by a trigger
+- **New trigger function** `reject_row_update()`.
+- **New `leads` columns:** `source_id` (required), `campaign_id`, `owner_user_id`, `created_by`, `lost_reason`, `attribution`, `estimated_value_cents`, and a generated `phone_digits`.
+- **Optional `leads` columns:** email, phone, location, service (`renovation_type`), budget, timeline, description and `consent_at` no longer need a value, because staff-entered leads may lack them.
+- **New `leads` constraints:** an email or a phone is required, the name must be present, and a lost lead needs a reason.
+- **Dropped `leads` columns:** `source`, `estimate_amount` and `notes`, after their data was moved (below).
+- **New indexes** on owner (open leads only), source, campaign and phone digits.
+
+**Data conversion:**
+
+| Before | After |
+| --- | --- |
+| `source` text | `source_id`, matched by key; everything so far maps to **Website** |
+| `estimate_amount` (dollars, numeric) | `estimated_value_cents` (rounded to the cent) |
+| Each entry in the `notes` JSON array | One `note` activity with its original timestamp; blank notes are dropped |
+| Every lead | A `created` activity at its creation time |
+| Lost leads without a reason | `lost_reason = 'other'` |
+
+**Why:** lead management and lead sources. Design: [docs/LEADS.md](../docs/LEADS.md).
+
+**Impact:** rewrites the `leads` table once, because a generated column is added. That is quick for any realistic number of leads, though `leads` is locked while it runs. The deploy script backs the database up first. Rehearsed on a Milestone 2 database containing legacy leads, and covered by an automated test.
+
+---
+
 ## 0002_identity_access (Milestone 2, 2026-11-29)
 
 **What:** four new tables, all added; nothing existing is changed.

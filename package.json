@@ -24,6 +24,7 @@
     "db:status": "npm run db:status -w @velluto/api",
     "db:new": "npm run db:new -w @velluto/api --",
     "users": "npm run users -w @velluto/api --",
+    "leads": "npm run leads -w @velluto/api --",
     "images": "npm run images -w @velluto/web",
     "sitemap": "npm run sitemap -w @velluto/web"
   },

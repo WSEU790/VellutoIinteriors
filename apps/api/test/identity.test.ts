@@ -6,7 +6,7 @@ import { createApp } from '../src/app.js';
 import type { AuthContext } from '../src/identity/service.js';
 import { LOGIN_FAILED } from '../src/identity/service.js';
 import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from './db.js';
-import { InMemoryLeadRepository, dbUp, identityFor, testConfig } from './helpers.js';
+import { dbUp, identityFor, servicesFor, testConfig } from './helpers.js';
 
 /**
  * End-to-end identity and access over HTTP, against a real PostgreSQL schema.
@@ -49,7 +49,7 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
       config,
       logger: pino({ level: 'silent' }),
       probeDatabase: dbUp,
-      leadRepository: new InMemoryLeadRepository(),
+      ...servicesFor(db.pool, config),
       notifiers: [],
       identity,
       // The suite signs in far more often than a person would; the limiter has its own test.
@@ -73,7 +73,8 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
 
       const agent = browser();
       const done = await agent.post('/api/auth/setup/complete').send({ token: setupLink.token, password: OWNER.password }).expect(200);
-      expect(done.body).toMatchObject({ user: { email: OWNER.email, role: 'owner' }, permissions: ['users:read', 'users:manage', 'audit:read'] });
+      expect(done.body).toMatchObject({ user: { email: OWNER.email, role: 'owner' } });
+      expect(done.body.permissions).toEqual(expect.arrayContaining(['users:manage', 'audit:read', 'leads:write', 'marketing:manage']));
       await agent.get('/api/auth/session').expect(200);
 
       // The link works once.
@@ -143,7 +144,7 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
         config: testConfig(),
         logger: pino({ level: 'silent' }),
         probeDatabase: dbUp,
-        leadRepository: new InMemoryLeadRepository(),
+        ...servicesFor(db.pool),
         notifiers: [],
         identity,
         authRateLimits: { login: 3, setup: 3, password: 3 },
@@ -206,7 +207,7 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
       const owner = await signIn(OWNER.email, OWNER.password);
       const { agent: sales } = await createUser(owner, { email: 'sam@velluto.test', fullName: 'Sam Sales', role: 'sales' }, 'shaker doors with brass pulls');
       const session = await sales.get('/api/auth/session').expect(200);
-      expect(session.body.permissions).toEqual([]);
+      expect(session.body.permissions).toEqual(['leads:read', 'leads:write', 'marketing:read']);
       await sales.get('/api/users').expect(403);
       await sales.post('/api/users').send({ email: 'x@velluto.test', fullName: 'X', role: 'owner' }).expect(403);
       await sales.get('/api/audit-events').expect(403);

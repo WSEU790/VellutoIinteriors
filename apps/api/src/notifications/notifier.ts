@@ -1,6 +1,6 @@
 import { config } from '../config/env.js';
 import { logger } from '../lib/logger.js';
-import type { Lead } from '../domain/lead.js';
+import type { LeadWebhookPayload } from '../leads/service.js';
 
 /**
  * Notification hooks for new leads. Add an email/SMS/CRM notifier by
@@ -10,25 +10,24 @@ import type { Lead } from '../domain/lead.js';
  */
 export interface LeadNotifier {
   name: string;
-  notify(lead: Lead): Promise<void>;
+  notify(lead: LeadWebhookPayload): Promise<void>;
 }
 
 class LogNotifier implements LeadNotifier {
   name = 'log';
-  async notify(lead: Lead) {
-    logger.info({ leadId: lead.id, renovationType: lead.renovationType, attachments: lead.attachments.length }, 'New lead received');
+  async notify(lead: LeadWebhookPayload) {
+    logger.info({ leadId: lead.id, source: lead.source, renovationType: lead.renovationType, attachments: lead.attachments.length }, 'New lead received');
   }
 }
 
 class WebhookNotifier implements LeadNotifier {
   name = 'webhook';
   constructor(private url: string, private secret?: string) {}
-  async notify(lead: Lead) {
-    const { meta: _meta, ...payload } = lead;
+  async notify(lead: LeadWebhookPayload) {
     const res = await fetch(this.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(this.secret ? { 'X-Webhook-Secret': this.secret } : {}) },
-      body: JSON.stringify({ event: 'lead.created', lead: payload }),
+      body: JSON.stringify({ event: 'lead.created', lead }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error(`Webhook responded ${res.status}`);
@@ -41,7 +40,7 @@ export function createNotifiers(): LeadNotifier[] {
   return list;
 }
 
-export async function dispatch(notifiers: LeadNotifier[], lead: Lead) {
+export async function dispatch(notifiers: LeadNotifier[], lead: LeadWebhookPayload) {
   await Promise.all(
     notifiers.map((n) =>
       n.notify(lead).catch((err: unknown) => logger.error({ notifier: n.name, leadId: lead.id, err: err instanceof Error ? err.message : err }, 'Lead notifier failed')),

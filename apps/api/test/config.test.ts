@@ -37,7 +37,7 @@ describe('loadConfig', () => {
         TRUST_PROXY: '1',
         UPLOAD_MAX_MB: '2.5',
         STORAGE_DIR: '/srv/velluto/storage',
-        LEAD_STORAGE: 'postgres',
+        BUSINESS_TIMEZONE: 'America/Chicago',
       },
       ROOT,
     );
@@ -51,6 +51,7 @@ describe('loadConfig', () => {
       trustProxy: 1,
       uploadMaxBytes: Math.round(2.5 * 1024 * 1024),
       storageDir: path.resolve('/srv/velluto/storage'),
+      businessTimeZone: 'America/Chicago',
       warnings: [],
     });
   });
@@ -70,21 +71,21 @@ describe('loadConfig', () => {
   it('rejects invalid values with a readable message naming each variable', () => {
     let error: unknown;
     try {
-      loadConfig({ PORT: '99999', DATABASE_URL: 'mysql://nope', NODE_ENV: 'staging', LEAD_WEBHOOK_URL: 'ftp://x' }, ROOT);
+      loadConfig({ PORT: '99999', DATABASE_URL: 'mysql://nope', NODE_ENV: 'staging', LEAD_WEBHOOK_URL: 'ftp://x', BUSINESS_TIMEZONE: 'Mars/Olympus' }, ROOT);
     } catch (err) {
       error = err;
     }
     expect(error).toBeInstanceOf(ConfigError);
     const message = (error as ConfigError).message;
-    for (const key of ['PORT', 'DATABASE_URL', 'NODE_ENV', 'LEAD_WEBHOOK_URL']) expect(message).toContain(key);
+    for (const key of ['PORT', 'DATABASE_URL', 'NODE_ENV', 'LEAD_WEBHOOK_URL', 'BUSINESS_TIMEZONE']) expect(message).toContain(key);
     expect(message).not.toContain('mysql://nope'); // values are never echoed
   });
 
   it('warns about deprecated and weak settings without failing', () => {
-    const c = loadConfig({ STATIC_DIR: './dist', ADMIN_API_TOKEN: 'short', LEAD_STORAGE: 'json' }, ROOT);
+    const c = loadConfig({ STATIC_DIR: './dist', ADMIN_API_TOKEN: 'anything', LEAD_STORAGE: 'json' }, ROOT);
     expect(c.warnings).toHaveLength(3);
-    expect(c.warnings.join(' ')).toMatch(/STATIC_DIR/);
-    expect(c.warnings.join(' ')).toMatch(/ADMIN_API_TOKEN/);
-    expect(c.warnings.join(' ')).toMatch(/LEAD_STORAGE=json/);
+    expect(c.warnings.join(' ')).toMatch(/STATIC_DIR is no longer used/);
+    expect(c.warnings.join(' ')).toMatch(/ADMIN_API_TOKEN is no longer used/);
+    expect(c.warnings.join(' ')).toMatch(/LEAD_STORAGE is no longer used.*import-json/);
   });
 });

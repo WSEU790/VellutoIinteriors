@@ -6,7 +6,7 @@ import pino from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GENERIC_SERVER_ERROR } from '../src/middleware/errors.js';
-import { InMemoryLeadRepository, dbDown, makeApp, testConfig } from './helpers.js';
+import { dbDown, makeApp, testConfig } from './helpers.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -96,13 +96,14 @@ describe('error handling', () => {
         done();
       },
     });
-    const repo = new InMemoryLeadRepository();
-    repo.list = async () => {
-      throw new Error('connection to 10.0.0.5 refused: password authentication failed');
-    };
-    const { app } = makeApp({ leadRepository: repo, logger: pino({ level: 'info' }, sink) });
+    const { app } = makeApp({
+      logger: pino({ level: 'info' }, sink),
+      probeDatabase: async () => {
+        throw new Error('connection to 10.0.0.5 refused: password authentication failed');
+      },
+    });
 
-    const res = await request(app).get('/api/leads').set('Authorization', `Bearer ${process.env.ADMIN_API_TOKEN}`).expect(500);
+    const res = await request(app).get('/api/health').expect(500);
     expect(res.body).toEqual({ error: GENERIC_SERVER_ERROR, requestId: res.headers['x-request-id'] });
     expect(JSON.stringify(res.body)).not.toContain('10.0.0.5');
 

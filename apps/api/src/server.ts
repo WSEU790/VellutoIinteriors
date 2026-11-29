@@ -9,7 +9,8 @@ import { logger } from './lib/logger.js';
 import { apiPackage } from './lib/paths.js';
 import { createDatabaseProbe, createPool } from './db/pool.js';
 import { getMigrationStatus } from './db/migrator.js';
-import { createLeadRepository } from './repositories/index.js';
+import { LeadService } from './leads/service.js';
+import { MarketingService } from './marketing/service.js';
 import { createNotifiers } from './notifications/notifier.js';
 import { createApp } from './app.js';
 import { IdentityService } from './identity/service.js';
@@ -68,9 +69,6 @@ async function main() {
   );
   await reportSchemaStatus(pool);
 
-  const leadRepository = createLeadRepository(config, pool);
-  await leadRepository.init();
-
   const identity = new IdentityService(pool, {
     sessionIdleHours: config.session.idleHours,
     sessionMaxDays: config.session.maxDays,
@@ -82,7 +80,8 @@ async function main() {
     config,
     logger,
     probeDatabase: createDatabaseProbe(pool, logger),
-    leadRepository,
+    leads: new LeadService(pool, { storageDir: config.storageDir, timeZone: config.businessTimeZone }),
+    marketing: new MarketingService(pool, { timeZone: config.businessTimeZone }),
     notifiers: createNotifiers(),
     identity,
     version,
@@ -99,7 +98,7 @@ async function main() {
 
   const server = await listen(config.host ? app.listen(config.port, config.host) : app.listen(config.port));
   logger.info(
-    { port: config.port, host: config.host ?? 'all interfaces', env: config.nodeEnv, leadStorage: config.leadStorage, version },
+    { port: config.port, host: config.host ?? 'all interfaces', env: config.nodeEnv, timeZone: config.businessTimeZone, version },
     `Velluto API listening on :${config.port}`,
   );
 
