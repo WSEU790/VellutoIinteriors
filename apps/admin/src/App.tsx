@@ -1,17 +1,61 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth } from './auth/AuthProvider';
+import { RequireAuth, RequirePermission } from './auth/RequireAuth';
 import { AppShell } from './components/AppShell';
 import { modules } from './modules';
+import AccountPage from './pages/AccountPage';
 import Dashboard from './pages/Dashboard';
 import ModulePage from './pages/ModulePage';
 import NotFound from './pages/NotFound';
+import LoginPage from './pages/auth/LoginPage';
+import SetupPage from './pages/auth/SetupPage';
+import AuditPage from './pages/settings/AuditPage';
+import SettingsLayout from './pages/settings/SettingsLayout';
+import UsersPage from './pages/settings/UsersPage';
+
+function SettingsHome() {
+  const { can } = useAuth();
+  return <Navigate to={can('users:read') ? '/settings/users' : '/account'} replace />;
+}
 
 export default function App() {
   return (
     <Routes>
-      <Route element={<AppShell />}>
+      {/* Public: sign-in and one-time setup links. */}
+      <Route path="login" element={<LoginPage />} />
+      <Route path="setup" element={<SetupPage />} />
+
+      {/* Everything else requires a session. */}
+      <Route
+        element={
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        }
+      >
         <Route index element={<Dashboard />} />
+        <Route path="account" element={<AccountPage />} />
+        <Route path="settings" element={<SettingsLayout />}>
+          <Route index element={<SettingsHome />} />
+          <Route
+            path="users"
+            element={
+              <RequirePermission permission="users:read">
+                <UsersPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="audit"
+            element={
+              <RequirePermission permission="audit:read">
+                <AuditPage />
+              </RequirePermission>
+            }
+          />
+        </Route>
         {modules
-          .filter((m) => m.path)
+          .filter((m) => m.path && m.status === 'planned')
           .map((m) => (
             <Route key={m.id} path={`${m.path}/*`} element={<ModulePage module={m} />} />
           ))}

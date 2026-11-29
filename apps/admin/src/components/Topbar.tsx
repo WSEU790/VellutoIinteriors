@@ -1,8 +1,9 @@
 import { forwardRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronRight, Lock, Menu } from 'lucide-react';
+import { ChevronRight, Menu } from 'lucide-react';
 import { moduleForPath } from '../modules';
 import { BrandMark } from './BrandMark';
+import { UserMenu } from './UserMenu';
 
 interface TopbarProps {
   onOpenMenu: () => void;
@@ -11,7 +12,7 @@ interface TopbarProps {
 
 export const Topbar = forwardRef<HTMLButtonElement, TopbarProps>(function Topbar({ onOpenMenu, menuOpen }, menuButtonRef) {
   const { pathname } = useLocation();
-  const section = moduleForPath(pathname)?.label ?? 'Not found';
+  const section = pathname.startsWith('/account') ? 'My account' : (moduleForPath(pathname)?.label ?? 'Not found');
   const isProduction = import.meta.env.MODE === 'production';
 
   return (
@@ -39,12 +40,7 @@ export const Topbar = forwardRef<HTMLButtonElement, TopbarProps>(function Topbar
 
       <div className="ml-auto flex items-center gap-2">
         {!isProduction && <span className="badge-gold hidden sm:inline-flex">{import.meta.env.MODE}</span>}
-        <span className="badge-neutral" title="Staff sign-in arrives in Milestone 2">
-          <Lock className="h-3 w-3" aria-hidden="true" />
-          <span>
-            <span className="hidden sm:inline">Sign-in: </span>Milestone 2
-          </span>
-        </span>
+        <UserMenu />
       </div>
     </header>
   );

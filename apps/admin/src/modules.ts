@@ -249,13 +249,13 @@ export const modules: ModuleDef[] = [
     icon: Settings,
     summary: 'Who can do what, and how the business is configured.',
     capabilities: [
-      'Users, roles and permissions (Milestone 2)',
-      'Business profile, tax rates, payment terms and numbering',
-      'Service catalogue and pipeline stages',
-      'Audit log of sensitive changes',
+      'Staff accounts with roles and permissions',
+      'Invitation and password-reset links, so nobody shares passwords',
+      'Audit log of sign-ins and account changes',
+      'Business profile, tax rates, payment terms and service catalogue (with later modules)',
     ],
     milestone: 2,
-    status: 'planned',
+    status: 'available',
   },
 ];
 
