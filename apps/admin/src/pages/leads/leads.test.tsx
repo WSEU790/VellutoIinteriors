@@ -67,7 +67,7 @@ const list = (items: LeadListItem[]): LeadListResponse => ({ items, total: items
 function leadRoutes(role: Role = 'owner') {
   return {
     ...signedInRoutes(sessionFor(role)),
-    'GET /api/leads': () => jsonResponse(list([item(), item({ id: '44444444-4444-4444-8444-444444444444', name: 'Ben Ortiz', status: 'contacted', owner: { id: 'u1', fullName: 'Olivia Owner' } })])),
+    'GET /api/leads': () => jsonResponse(list([item(), item({ id: '44444444-4444-4444-8444-444444444444', name: 'Ben Ortiz', status: 'contacted', owner: { id: 'u1', fullName: 'Olivia Owner' }, opportunity: { id: 'o1', status: 'open', stageName: 'Consultation' } })])),
     'GET /api/marketing/sources': () => jsonResponse({ items: SOURCES }),
     'GET /api/marketing/campaigns': () => jsonResponse({ items: CAMPAIGNS }),
     'GET /api/leads/assignees': () => jsonResponse({ items: [{ id: '00000000-0000-4000-8000-000000000001', fullName: 'Olivia Owner', role: 'owner' }] }),
@@ -87,6 +87,7 @@ describe('lead inbox', () => {
     const row = screen.getByText('Ben Ortiz').closest('a')!;
     expect(row).toHaveAttribute('href', '/leads/44444444-4444-4444-8444-444444444444');
     expect(within(row).getByText('Contacted')).toBeInTheDocument();
+    expect(within(row).getByText('Pipeline: Consultation')).toBeInTheDocument();
     expect(within(screen.getByText('Ana Lopez').closest('a')!).getByText('Unassigned')).toBeInTheDocument();
     const tabs = screen.getByRole('navigation', { name: 'Lead status' });
     expect(within(tabs).getByRole('button', { name: 'Open, 4 leads' })).toHaveAttribute('aria-current', 'page');

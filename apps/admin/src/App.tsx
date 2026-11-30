@@ -15,6 +15,9 @@ import UsersPage from './pages/settings/UsersPage';
 import LeadsPage from './pages/leads/LeadsPage';
 import LeadPage from './pages/leads/LeadPage';
 import CustomersPage from './pages/customers/CustomersPage';
+import OpportunityPage from './pages/pipeline/OpportunityPage';
+import { PipelineBoardView, PipelineLayout, PipelineListView, PipelineResultsView } from './pages/pipeline/PipelinePages';
+import PipelineStagesPage from './pages/settings/PipelineStagesPage';
 import CustomerPage from './pages/customers/CustomerPage';
 import { CampaignsPage, MarketingLayout, MarketingReportPage, SourcesPage } from './pages/marketing/MarketingPages';
 
@@ -58,6 +61,14 @@ export default function App() {
               </RequirePermission>
             }
           />
+          <Route
+            path="pipeline"
+            element={
+              <RequirePermission permission="pipeline:manage">
+                <PipelineStagesPage />
+              </RequirePermission>
+            }
+          />
         </Route>
         <Route
           path="leads"
@@ -88,6 +99,26 @@ export default function App() {
           element={
             <RequirePermission permission="customers:read">
               <CustomerPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="pipeline"
+          element={
+            <RequirePermission permission="pipeline:read">
+              <PipelineLayout />
+            </RequirePermission>
+          }
+        >
+          <Route index element={<PipelineBoardView />} />
+          <Route path="list" element={<PipelineListView />} />
+          <Route path="results" element={<PipelineResultsView />} />
+        </Route>
+        <Route
+          path="pipeline/:id"
+          element={
+            <RequirePermission permission="pipeline:read">
+              <OpportunityPage />
             </RequirePermission>
           }
         />

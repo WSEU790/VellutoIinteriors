@@ -156,6 +156,7 @@ export default function LeadsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-ivory">{l.name}</span>
                       <LeadStatusBadge status={l.status} />
+                      {l.opportunity?.status === 'open' && <span className="badge-neutral">Pipeline: {l.opportunity.stageName}</span>}
                       {l.attachmentCount > 0 && (
                         <span className="inline-flex items-center gap-1 text-xs text-ivory-dim" title={`${l.attachmentCount} photo(s)`}>
                           <Camera className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Handshake, MapPin, Pencil } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Handshake, MapPin, Pencil, SquareKanban } from 'lucide-react';
 import {
   customerNumber,
   LEAD_STATUS_INFO,
@@ -24,6 +24,8 @@ import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../.
 import { Card, ContactButtons, Detail, LogActivityForm, Timeline } from '../../components/record';
 import { FollowUpLabel, LeadStatusBadge, describeActivity } from '../../components/leads';
 import { ConvertLeadDialog } from './ConvertLeadDialog';
+import { NewOpportunityDialog } from '../pipeline/NewOpportunityDialog';
+import { defaultOpportunityTitle, OpportunityBadge } from '../../components/pipeline';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const ATTRIBUTION_LABELS: Record<string, string> = {
@@ -54,6 +56,8 @@ export default function LeadPage() {
   const [editing, setEditing] = useState(false);
   const [converting, setConverting] = useState(false);
   const canConvert = canWrite && can('customers:write');
+  const canPipeline = can('pipeline:write');
+  const [addingToPipeline, setAddingToPipeline] = useState(false);
 
   const save = async (key: string, patch: Record<string, unknown>, done?: string) => {
     setBusy(key);
@@ -115,6 +119,12 @@ export default function LeadPage() {
           <section className="card grid gap-4 p-5 sm:grid-cols-2" aria-label="Status and owner">
             {canWrite ? (
               <>
+                {lead.opportunity ? (
+                  <dl>
+                    <Detail label="Status" value={LEAD_STATUS_INFO[lead.status].label} />
+                    <dd className="mt-1.5 text-xs text-ivory-dim">Follows its opportunity in the sales pipeline.</dd>
+                  </dl>
+                ) : (
                 <SelectField
                   label="Status"
                   value={lead.status}
@@ -123,6 +133,7 @@ export default function LeadPage() {
                   options={LEAD_STATUSES.map((s) => ({ value: s, label: LEAD_STATUS_INFO[s].label }))}
                   hint={lead.status === 'lost' && lead.lostReason ? `Reason: ${LOST_REASON_LABELS[lead.lostReason]}` : LEAD_STATUS_INFO[lead.status].description}
                 />
+                )}
                 <SelectField
                   label="Owner"
                   value={lead.owner?.id ?? ''}
@@ -192,7 +203,7 @@ export default function LeadPage() {
         </div>
 
         <aside className="space-y-6">
-          <CustomerCard lead={lead} canConvert={canConvert} onConvert={() => setConverting(true)} />
+          <CustomerCard lead={lead} canConvert={canConvert} canPipeline={canPipeline} onConvert={() => setConverting(true)} onAddToPipeline={() => setAddingToPipeline(true)} />
 
           <Card title="Next step">
             <FollowUpLabel iso={lead.nextFollowUpAt} className="mb-3" />
@@ -302,14 +313,21 @@ export default function LeadPage() {
           }}
         />
       )}
+      {addingToPipeline && lead.customer && (
+        <NewOpportunityDialog
+          onClose={() => setAddingToPipeline(false)}
+          preset={{ customer: lead.customer, leadId: lead.id, title: defaultOpportunityTitle(lead), service: lead.service, valueCents: lead.estimatedValueCents }}
+        />
+      )}
       {converting && (
         <ConvertLeadDialog
           lead={lead}
+          canPipeline={canPipeline}
           onClose={() => setConverting(false)}
           onConverted={(d) => {
             setData(d);
             setConverting(false);
-            setMessage({ tone: 'success', text: `Linked to customer ${customerNumber(d.lead.customer!.number)}.` });
+            setMessage({ tone: 'success', text: `Linked to customer ${customerNumber(d.lead.customer!.number)}${d.lead.opportunity ? ' and added to the sales pipeline' : ''}.` });
           }}
         />
       )}
@@ -319,8 +337,21 @@ export default function LeadPage() {
 }
 
 /** Who the lead became: the linked customer, or a prompt to convert it. */
-function CustomerCard({ lead, canConvert, onConvert }: { lead: LeadDetail; canConvert: boolean; onConvert: () => void }) {
+function CustomerCard({
+  lead,
+  canConvert,
+  canPipeline,
+  onConvert,
+  onAddToPipeline,
+}: {
+  lead: LeadDetail;
+  canConvert: boolean;
+  canPipeline: boolean;
+  onConvert: () => void;
+  onAddToPipeline: () => void;
+}) {
   if (lead.customer) {
+    const closed = lead.status === 'lost' || lead.status === 'archived';
     return (
       <Card title="Customer">
         <Link to={`/customers/${lead.customer.id}`} className="font-medium text-gold-light hover:underline">
@@ -332,6 +363,24 @@ function CustomerCard({ lead, canConvert, onConvert }: { lead: LeadDetail; canCo
             {lead.property.address}
           </p>
         )}
+        <div className="mt-4 border-t border-white/[0.07] pt-3">
+          <p className="mb-1.5 text-xs uppercase tracking-wider text-ivory-dim">Sales pipeline</p>
+          {lead.opportunity ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link to={`/pipeline/${lead.opportunity.id}`} className="text-sm text-gold-light hover:underline">
+                Open the opportunity
+              </Link>
+              <OpportunityBadge status={lead.opportunity.status} stageName={lead.opportunity.stageName} />
+            </div>
+          ) : canPipeline && !closed ? (
+            <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={onAddToPipeline}>
+              <SquareKanban className="h-4 w-4" aria-hidden="true" />
+              Add to the sales pipeline
+            </button>
+          ) : (
+            <p className="text-sm text-ivory-dim">Not in the pipeline.</p>
+          )}
+        </div>
       </Card>
     );
   }

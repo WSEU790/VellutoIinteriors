@@ -21,6 +21,8 @@ import { useApiData } from '../../lib/useApiData';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { describeCustomerEntry, emptyProperty, mapLink, MaintenanceBadge, matchedOnText, propertyPayload, PropertyFields, propertyToForm, type PropertyFormValue } from '../../components/customers';
 import { LeadStatusBadge } from '../../components/leads';
+import { CloseDate, OpportunityBadge } from '../../components/pipeline';
+import { NewOpportunityDialog } from '../pipeline/NewOpportunityDialog';
 import { Card, ContactButtons, Detail, errorText, LogActivityForm, Timeline } from '../../components/record';
 import { Alert, Dialog, Field, SelectField, Spinner } from '../../components/ui';
 import { KindToggle } from './NewCustomerDialog';
@@ -42,6 +44,7 @@ export default function CustomerPage() {
   const [propertyDialog, setPropertyDialog] = useState<PropertyInfo | 'new' | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [newOpportunity, setNewOpportunity] = useState(false);
 
   const run = async (request: () => Promise<CustomerDetailResponse>, done?: string) => {
     setBusy(true);
@@ -76,7 +79,7 @@ export default function CustomerPage() {
     );
   }
 
-  const { customer, properties, leads, history, possibleDuplicates } = data;
+  const { customer, properties, leads, opportunities, history, possibleDuplicates } = data;
   const active = properties.filter((p) => !p.archived);
   const archived = properties.filter((p) => p.archived);
   const isBusiness = customer.kind === 'business';
@@ -235,6 +238,42 @@ export default function CustomerPage() {
             </p>
           </Card>
 
+          {can('pipeline:read') && (
+            <Card
+              title={`Opportunities (${opportunities.length})`}
+              action={
+                can('pipeline:write') &&
+                customer.status === 'active' && (
+                  <button type="button" className="btn-ghost -mr-2 py-1" onClick={() => setNewOpportunity(true)}>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    New
+                  </button>
+                )
+              }
+            >
+              {opportunities.length === 0 ? (
+                <p className="text-sm text-ivory-dim">No jobs in the sales pipeline yet.</p>
+              ) : (
+                <ul className="space-y-3 text-sm">
+                  {opportunities.map((o) => (
+                    <li key={o.id}>
+                      <div className="flex items-center justify-between gap-2">
+                        <Link to={`/pipeline/${o.id}`} className="min-w-0 truncate text-gold-light hover:underline">
+                          {o.title}
+                        </Link>
+                        <OpportunityBadge status={o.status} stageName={o.stageName} />
+                      </div>
+                      <p className="flex flex-wrap gap-x-2 text-xs text-ivory-dim">
+                        <span>{formatMoney(o.valueCents)}</span>
+                        {o.status === 'open' && <CloseDate day={o.expectedCloseOn} open />}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+
           <Card title={`Leads (${leads.length})`}>
             {leads.length === 0 ? (
               <p className="text-sm text-ivory-dim">No leads linked yet. Convert a lead from its page to link it here.</p>
@@ -302,6 +341,7 @@ export default function CustomerPage() {
           onSaved={(d, text) => (setData(d), setPropertyDialog(null), setMessage({ tone: 'success', text }))}
         />
       )}
+      {newOpportunity && <NewOpportunityDialog onClose={() => setNewOpportunity(false)} preset={{ customer: { id: customer.id, number: customer.number, name: displayName(customer) } }} />}
       {archiving && (
         <Dialog
           title="Archive customer"

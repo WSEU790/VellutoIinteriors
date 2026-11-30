@@ -37,7 +37,7 @@ async function readJson(res: Response): Promise<unknown> {
   }
 }
 
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -63,6 +63,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: 
 export const apiGet = <T>(path: string, signal?: AbortSignal) => api<T>('GET', path, undefined, signal);
 export const apiPost = <T>(path: string, body?: unknown) => api<T>('POST', path, body ?? {});
 export const apiPatch = <T>(path: string, body: unknown) => api<T>('PATCH', path, body);
+export const apiPut = <T>(path: string, body: unknown) => api<T>('PUT', path, body);
 
 function isHealthResponse(v: unknown): v is HealthResponse {
   return typeof v === 'object' && v !== null && 'status' in v && 'checks' in v;

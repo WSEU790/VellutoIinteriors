@@ -330,8 +330,14 @@ describe('converting a lead', () => {
     const dialog = screen.getByRole('dialog', { name: 'Convert to customer' });
     expect(await within(dialog).findByRole('radio', { name: /C-1001 Grace Harper/ })).toBeChecked();
     expect(within(dialog).getByRole('radio', { name: /12 Ocean Ave/ })).toBeChecked();
+    // A won lead goes into the pipeline as a won opportunity, titled from the lead.
+    expect(within(dialog).getByRole('checkbox', { name: 'Add to the sales pipeline' })).toBeChecked();
+    expect(within(dialog).getByLabelText('Opportunity title')).toHaveValue('Bathroom Remodeling, Harper');
+    expect(within(dialog).getByText(/already won, so it goes in as a won opportunity/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link to C-1001' }));
-    await waitFor(() => expect(converted).toEqual({ customerId: CUSTOMER_ID, propertyId: HOME_ID }));
+    await waitFor(() =>
+      expect(converted).toEqual({ customerId: CUSTOMER_ID, propertyId: HOME_ID, opportunity: { title: 'Bathroom Remodeling, Harper', expectedCloseOn: null } }),
+    );
     expect(await screen.findByText('Linked to customer C-1001.')).toBeInTheDocument();
     const card = screen.getByRole('region', { name: 'Customer' });
     expect(within(card).getByRole('link', { name: 'C-1001 Grace Harper' })).toHaveAttribute('href', `/customers/${CUSTOMER_ID}`);
@@ -354,12 +360,15 @@ describe('converting a lead', () => {
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Grace Harper');
     expect(within(dialog).getByLabelText('City')).toHaveValue('Delray Beach');
     fireEvent.change(within(dialog).getByLabelText('Street address'), { target: { value: '7 Swinton Ave' } });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Add to the sales pipeline' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create customer' }));
     await waitFor(() => expect(converted).toBeDefined());
     expect(converted).toMatchObject({
       customer: { kind: 'individual', name: 'Grace Harper', email: 'grace@example.com', companyName: null },
       property: { addressLine1: '7 Swinton Ave', city: 'Delray Beach', state: 'FL' },
     });
+    // Unticked: the lead stays out of the pipeline.
+    expect(converted).not.toHaveProperty('opportunity');
     expect(await screen.findByText('Linked to customer C-1007.')).toBeInTheDocument();
   });
 

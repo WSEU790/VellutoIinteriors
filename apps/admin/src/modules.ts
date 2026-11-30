@@ -112,7 +112,8 @@ export const modules: ModuleDef[] = [
       'Win and loss reasons to improve close rates',
     ],
     milestone: 5,
-    status: 'planned',
+    status: 'available',
+    permission: 'pipeline:read',
   },
   {
     number: 5,

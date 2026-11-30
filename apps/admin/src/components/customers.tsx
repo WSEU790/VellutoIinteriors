@@ -16,6 +16,7 @@ import {
 import { apiGet } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { describeActivity } from './leads';
+import { describeOpportunityActivity } from './pipeline';
 import type { TimelineItem } from './record';
 import { Field, SelectField } from './ui';
 
@@ -244,6 +245,22 @@ export function describeCustomerEntry(entry: CustomerHistoryEntry): TimelineItem
       tag: (
         <Link to={`/leads/${entry.lead.id}`} className="text-gold-light hover:underline">
           Lead: {entry.lead.name}
+        </Link>
+      ),
+    };
+  }
+  if (entry.opportunity) {
+    const { icon, title, lines } = describeOpportunityActivity(entry as unknown as Parameters<typeof describeOpportunityActivity>[0]);
+    return {
+      id: entry.id,
+      icon,
+      title,
+      lines,
+      occurredAt: entry.occurredAt,
+      byline: entry.author?.fullName,
+      tag: (
+        <Link to={`/pipeline/${entry.opportunity.id}`} className="text-teal-300 hover:underline">
+          Opportunity: {entry.opportunity.title}
         </Link>
       ),
     };

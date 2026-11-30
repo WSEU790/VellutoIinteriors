@@ -1,8 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { customerNumber, type CustomerKind, type CustomerMatch, type CustomerMatchesResponse, type LeadDetail, type LeadDetailResponse } from '@velluto/shared';
+import {
+  customerNumber,
+  type CustomerKind,
+  type CustomerMatch,
+  type CustomerMatchesResponse,
+  type LeadDetail,
+  type LeadDetailResponse,
+  type PipelineStagesResponse,
+} from '@velluto/shared';
 import { ApiError, apiGet, apiPost } from '../../lib/api';
 import { emptyProperty, matchedOnText, propertyFromLocation, propertyPayload, PropertyFields, type PropertyFormValue } from '../../components/customers';
-import { Alert, Dialog, Field, Spinner } from '../../components/ui';
+import { formatMoney } from '../../lib/format';
+import { useApiData } from '../../lib/useApiData';
+import { defaultOpportunityTitle } from '../../components/pipeline';
+import { Alert, Dialog, Field, SelectField, Spinner } from '../../components/ui';
 import { KindToggle } from '../customers/NewCustomerDialog';
 
 type PropertyChoice = 'new' | 'none' | string;
@@ -11,7 +22,22 @@ type PropertyChoice = 'new' | 'none' | string;
  * Links a lead to a customer: an existing one with the same email or phone,
  * or a new one prefilled from the lead, and optionally a property.
  */
-export function ConvertLeadDialog({ lead, onClose, onConverted }: { lead: LeadDetail; onClose: () => void; onConverted: (d: LeadDetailResponse) => void }) {
+export function ConvertLeadDialog({
+  lead,
+  canPipeline = false,
+  onClose,
+  onConverted,
+}: {
+  lead: LeadDetail;
+  canPipeline?: boolean;
+  onClose: () => void;
+  onConverted: (d: LeadDetailResponse) => void;
+}) {
+  // Lost or archived leads stay out of the pipeline until reopened.
+  const pipelineAllowed = canPipeline && lead.status !== 'lost' && lead.status !== 'archived';
+  const [toPipeline, setToPipeline] = useState(pipelineAllowed);
+  const [opportunity, setOpportunity] = useState({ title: defaultOpportunityTitle(lead), stageId: '', expectedCloseOn: '' });
+  const stages = (useApiData<PipelineStagesResponse>(pipelineAllowed ? '/api/pipeline/stages' : null).data?.items ?? []).filter((s) => s.active);
   const [matches, setMatches] = useState<CustomerMatch[] | null>(null);
   const [target, setTarget] = useState<'new' | string>('new');
   const [customer, setCustomer] = useState({ kind: 'individual' as CustomerKind, name: lead.name, companyName: '', email: lead.email ?? '', phone: lead.phone ?? '' });
@@ -56,6 +82,9 @@ export function ConvertLeadDialog({ lead, onClose, onConverted }: { lead: LeadDe
       : { customer: { ...customer, companyName: customer.kind === 'business' ? customer.companyName : null } };
     if (propertyChoice === 'new') body.property = propertyPayload(property);
     else if (propertyChoice !== 'none') body.propertyId = propertyChoice;
+    if (pipelineAllowed && toPipeline) {
+      body.opportunity = { title: opportunity.title, ...(opportunity.stageId ? { stageId: opportunity.stageId } : {}), expectedCloseOn: opportunity.expectedCloseOn || null };
+    }
     try {
       onConverted(await apiPost<LeadDetailResponse>(`/api/leads/${lead.id}/convert`, body));
     } catch (err) {
@@ -155,6 +184,41 @@ export function ConvertLeadDialog({ lead, onClose, onConverted }: { lead: LeadDe
             {propertyChoice === 'new' && (
               <div className="rounded-lg border border-white/[0.07] p-4">
                 <PropertyFields value={property} onChange={(p) => setProperty((v) => ({ ...v, ...p }))} errors={errors} prefix="property." />
+              </div>
+            )}
+          </fieldset>
+        )}
+
+        {matches !== null && pipelineAllowed && (
+          <fieldset className="space-y-3">
+            <legend className="sr-only">Sales pipeline</legend>
+            <label className="flex items-center gap-2 text-sm text-ivory">
+              <input type="checkbox" className="h-4 w-4 accent-[#b89a64]" checked={toPipeline} onChange={(e) => setToPipeline(e.target.checked)} />
+              Add to the sales pipeline
+            </label>
+            {toPipeline && (
+              <div className="space-y-4 rounded-lg border border-white/[0.07] p-4">
+                <Field label="Opportunity title" value={opportunity.title} onChange={(e) => setOpportunity((o) => ({ ...o, title: e.target.value }))} error={errors['opportunity.title']} />
+                {lead.status === 'won' ? (
+                  <p className="text-xs text-ivory-dim">This lead is already won, so it goes in as a won opportunity{lead.estimatedValueCents !== null ? ` worth ${formatMoney(lead.estimatedValueCents)}` : ''}.</p>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <SelectField
+                      label="Stage"
+                      value={opportunity.stageId}
+                      onChange={(v) => setOpportunity((o) => ({ ...o, stageId: v }))}
+                      options={[{ value: '', label: stages[0] ? `${stages[0].name} (first stage)` : 'First stage' }, ...stages.slice(1).map((s) => ({ value: s.id, label: s.name }))]}
+                    />
+                    <Field
+                      label="Expected close"
+                      type="date"
+                      value={opportunity.expectedCloseOn}
+                      onChange={(e) => setOpportunity((o) => ({ ...o, expectedCloseOn: e.target.value }))}
+                      error={errors['opportunity.expectedCloseOn']}
+                    />
+                  </div>
+                )}
+                <p className="text-xs text-ivory-dim">Its value starts from the lead's estimate, and the lead's status will follow the opportunity from now on.</p>
               </div>
             )}
           </fieldset>
