@@ -62,7 +62,9 @@ Rules the database enforces: a lost opportunity has a loss reason; an open one h
 | `PUT /api/pipeline/stages/order` | `pipeline:manage` | Reorder the active stages |
 | `GET /api/opportunities` | `pipeline:read` | List: status, stage, owner, customer, closing-date and search filters, paging, with totals |
 | `GET /api/opportunities/board` | `pipeline:read` | Open opportunities grouped by stage, with count, value and weighted value per stage |
-| `GET /api/opportunities/results?from=&to=` | `pipeline:read` | Won and lost in a period: counts, value, win rate, average days to close, losses by reason |
+| `GET /api/opportunities/results?from=&to=` | `pipeline:read` | Won and lost in a period (default: the last 90 days): counts, value, win rate, average days to win, losses by reason, stage reached |
+| `GET /api/opportunities/summary` | `pipeline:read` | Open count, value and weighted value, what closes this month, past close date, and how many are yours (dashboard home) |
+| `GET /api/opportunities/owners` | `pipeline:read` | People who can own opportunities (roles with `pipeline:write`) |
 | `POST /api/opportunities` | `pipeline:write` | Create for a customer, or from a converted lead (defaults come from the lead) |
 | `GET /api/opportunities/:id` | `pipeline:read` | The opportunity and its timeline |
 | `PATCH /api/opportunities/:id` | `pipeline:write` | Edit, move stage, change owner, mark won or lost (reason required), reopen |
@@ -74,6 +76,29 @@ Changes to existing endpoints:
 - `GET /api/leads/:id` and the lead list include the lead's opportunity (stage and status).
 - `PATCH /api/leads/:id` refuses status changes for a lead in the pipeline (`409`, with the reason).
 - `GET /api/customers/:id` includes the customer's opportunities, and the combined history includes opportunity activity. Automatic lead status changes made by the pipeline are left out of the combined history, so it doesn't show each change twice.
+
+### Rules the API enforces
+
+- **Defaults from a lead:**
+  - service, value (the lead's estimate), property and source come from the lead;
+  - the owner is the lead's owner if they can still work the pipeline, otherwise the person adding it;
+  - the stage is the first active one, or the last for a lead that is already won.
+- **Leads:**
+  - only a lead converted to the same customer can be added, and only once (a second attempt answers `409`);
+  - a lost or archived lead must be reopened first;
+  - conversion with `opportunity` is all-or-nothing.
+- **Outcomes:**
+  - losing needs a reason;
+  - a closed opportunity can't change stage until it is reopened;
+  - a won opportunity's value can still be corrected, and its lead follows.
+- **Timeline:** a final value or note given when winning or losing is recorded on that entry ("Value was $45,000"), not as a separate edit.
+- **Stages:**
+  - names must be unique among active stages, ignoring case;
+  - a stage holding open opportunities can't be deactivated, and one active stage must remain;
+  - a reactivated stage goes to the end;
+  - reordering must list every active stage exactly once;
+  - every stage change is written to the audit log.
+- **Reopening** restores the lead's status from before the outcome, falling back to *Estimate sent*.
 
 ## Dashboard
 

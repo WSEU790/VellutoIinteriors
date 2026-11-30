@@ -8,7 +8,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI ([design](IDENTITY_ACCESS.md)) | 13 Settings and User Management (users) | ✅ Done |
 | 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution ([design](LEADS.md)) | 2 Lead Management · 11 Marketing and Lead Sources | ✅ Done |
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline ([design](CUSTOMERS.md)) | 3 Customer Management | ✅ Done |
-| 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons ([design](PIPELINE.md)) | 4 Sales Pipeline | In progress |
+| 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons ([design](PIPELINE.md)) | 4 Sales Pipeline | ✅ Done |
 | 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance | 5 Estimates and Proposals | Planned |
 | 7 | **Projects**: projects from accepted proposals, phases and milestones, status and completion tracking | 6 Project Management | Planned |
 | 8 | **Payments**: deposits, progress-payment schedules, recorded payments, outstanding balances, statements | 7 Payments and Deposits | Planned |
@@ -19,6 +19,33 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 5: Sales pipeline (complete)
+
+Delivered (design: [PIPELINE.md](PIPELINE.md)):
+
+- migration `0005`:
+  - configurable `pipeline_stages`, five seeded with win probabilities
+  - `opportunities`: one per lead at most, open, won or lost, with a loss reason and outcome note
+  - an append-only opportunity timeline
+- three permissions: `pipeline:read` (everyone but field crew), `pipeline:write` (sales, owners, administrators) and `pipeline:manage` (owners, administrators)
+- **Sales Pipeline:**
+  - headline figures: open value, weighted forecast, closing this month, past close date
+  - board: a column per stage with totals, and drag-and-drop between stages
+  - list: outcome, stage, close-date and search filters
+  - results: win rate, value won and lost, days to win, why jobs were lost, and the stage they closed at
+- opportunity page:
+  - a stage bar to move between stages
+  - win (final value and why), lose (reason required) and reopen
+  - editable details, owner, source lead and a timeline
+- New opportunity: from the board (customer search), from a customer's page, or from a converted lead (title, service and value prefilled)
+- the Convert dialog adds the lead to the pipeline in the same step (on by default)
+- a lead in the pipeline:
+  - follows its opportunity: won with the final value, lost with the reason, reopened to its earlier status
+  - so the marketing report keeps counting won value correctly
+- the lead inbox shows each lead's pipeline stage; customer pages list opportunities, and the combined history includes them
+- Settings → Pipeline stages: add, rename, set probabilities, reorder, deactivate and reactivate (audited)
+- a Sales pipeline card on the dashboard home
 
 ## Milestone 4: Customers and properties (complete)
 

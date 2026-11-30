@@ -10,7 +10,7 @@ The repository holds three applications that share **one API and one PostgreSQL 
 | `apps/admin` | Private CRM dashboard for staff | http://localhost:5174/admin/ | `https://your-domain/admin/` |
 | `apps/api` | REST API and the only backend (Node.js, Express, PostgreSQL) | http://localhost:3001/api/health | `https://your-domain/api/…` |
 
-**Status: Milestones 1–4 are complete.**
+**Status: Milestones 1–5 are complete.**
 
 - **Foundation:** the API, migrations, health checks, logging, backups and tests.
 - **Identity and access:** staff sign-in, roles, invitations and the audit log.
@@ -22,6 +22,10 @@ The repository holds three applications that share **one API and one PostgreSQL 
   - one record per client (C-1001…), with their properties, maintenance plans and every linked lead
   - one-step lead conversion that finds repeat clients by email or phone
   - a combined history of the customer's and their leads' activity
+- **Sales pipeline:**
+  - a board of every job being sold, by configurable stage, with value and weighted forecast
+  - win and loss tracking with reasons, and a results view
+  - leads in the pipeline follow their opportunity's outcome, so the marketing report stays right
 
 The remaining CRM modules follow milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -192,6 +196,7 @@ The platform runs on a Linux VPS the business owns: Nginx in front of one Node.j
 - [Identity and access](docs/IDENTITY_ACCESS.md): sign-in, roles, permissions, sessions and the audit log
 - [Leads and lead sources](docs/LEADS.md): the lead lifecycle, attribution, campaigns and the marketing report
 - [Customers and properties](docs/CUSTOMERS.md): customer records, properties, lead conversion and the combined history
+- [Sales pipeline](docs/PIPELINE.md): opportunities, stages, the forecast, and how leads follow their opportunity
 - [Schema changelog](db/SCHEMA_CHANGELOG.md): every database change and how to make one
 - [Deployment](docs/DEPLOYMENT.md): VPS setup, updates, backups and restores
 - [CRM integration](docs/CRM_INTEGRATION.md): the lead webhook, campaign tracking links and importing older leads

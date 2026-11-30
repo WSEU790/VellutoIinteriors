@@ -26,6 +26,8 @@ The existing statuses stay the same, so there is no retraining and no data rewri
 
 Every change to status, owner, follow-up date or details is written to the lead's **activity timeline**, alongside the notes, calls, emails and meetings staff log.
 
+From Milestone 5, a lead added to the **sales pipeline** no longer has its status changed by hand. It follows its opportunity: won, lost (with the same reason) or reopened. See [PIPELINE.md](PIPELINE.md#leads-customers-and-opportunities).
+
 ## Where leads come from
 
 ### Website form (unchanged URL)
@@ -98,7 +100,7 @@ Leads are never deleted through the dashboard; they are archived. Photos stay in
 | `GET /api/leads/summary` | `leads:read` | Counts for the dashboard home |
 | `POST /api/leads/manual` | `leads:write` | Staff-entered lead |
 | `GET /api/leads/:id` | `leads:read` | Lead, timeline and possible duplicates (same email or phone) |
-| `PATCH /api/leads/:id` | `leads:write` | Status (and lost reason), owner, follow-up, consultation date, estimated value, details, source, campaign |
+| `PATCH /api/leads/:id` | `leads:write` | Status (and lost reason), owner, follow-up, consultation date, estimated value, details, source, campaign. Status changes answer `409` for a lead in the pipeline. |
 | `POST /api/leads/:id/activities` | `leads:write` | Log a note, call, email or meeting |
 | `GET /api/leads/:id/attachments/:attachmentId` | `leads:read` | A photo from the enquiry |
 | `GET /api/leads/assignees` | `leads:read` | People a lead can be assigned to |

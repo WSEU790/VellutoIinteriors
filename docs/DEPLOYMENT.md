@@ -55,6 +55,16 @@ Re-running the script is safe and is how you update. Each run:
 
 It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
 
+### Upgrading to Milestone 5 (sales pipeline)
+
+Re-running the script takes the usual backup, then applies migration `0005_pipeline`. It only adds tables (stages, opportunities and their timeline) and seeds five stages; no existing data changes. Existing sessions stay valid. Nothing in `.env` changes.
+
+Afterwards:
+
+- Review the seeded stages under **Settings → Pipeline stages** and adjust names and probabilities to the business's own process.
+- Existing customers' leads are not added to the pipeline automatically. Add the open ones from each lead's page (**Add to the sales pipeline**).
+- Sales can work the pipeline; project managers and bookkeepers can view it. See [PIPELINE.md](PIPELINE.md#permissions).
+
 ### Upgrading to Milestone 4 (customers and properties)
 
 Re-running the script takes the usual backup, then applies migration `0004_customers`. It adds new tables and two empty columns to `leads`, and changes no existing data. Existing sessions stay valid. Nothing in `.env` changes.

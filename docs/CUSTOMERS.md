@@ -79,7 +79,7 @@ Merging two existing customers is **not** in this milestone. Possible duplicates
   - A new customer takes the lead's source. Its owner is the lead's owner if they can still own customers; otherwise it is the person converting.
   - Everything happens in one transaction: if any part is refused, nothing is saved.
 - **Validation errors** for nested fields are keyed by path, for example `property.postalCode` or `customer.email`.
-- **History** returns the newest 500 entries.
+- **History** returns the newest 500 entries. From Milestone 5 it also includes the customer's opportunities' activity, labelled with the opportunity, and the customer page lists their opportunities ([PIPELINE.md](PIPELINE.md)).
 
 ## Dashboard
 
