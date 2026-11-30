@@ -20,6 +20,48 @@ Rules:
 
 ---
 
+## 0007_projects (Milestone 7, 2026-11-30)
+
+**What:**
+
+- **`vendors`:** suppliers and subcontractors with contact details; the name is unique among active vendors; deactivated, never deleted.
+- **`projects`:**
+  - number from 1001 (`P-1001`); customer, opportunity, estimate, accepted version (all required) and property
+  - status `planning` / `scheduled` / `in_progress` / `on_hold` / `punch_list` / `completed` / `cancelled`; project manager, start and target dates
+  - the **original contract**, frozen: accepted total, tax, and revenue before tax
+  - completion sign-off (signer and date) and cancellation reason
+  - `duplicate_reason` and `duplicate_authorized_by` mark an explicitly authorized extra project. The partial unique index `projects_one_per_estimate` allows only one project per estimate without them.
+- **`project_members`:** personnel assigned to a project, with a role.
+- **`project_scope_items`:** append-only copies of the accepted lines, then of approved change-order lines.
+- **`project_milestones`, `project_tasks`:** phases, and tasks and punch items (`kind`) with assignee, location and status.
+- **`project_schedule_entries`, `project_schedule_assignees`:** installation visits (at most 14 days long) and the crew on each.
+- **`project_materials`:** procurement items with vendor, PO number, status and expected cost.
+- **`project_budgets`, `project_costs`:** a budget per cost category, and the actual-cost ledger. Negative costs are vendor credits.
+- **`change_orders`, `change_order_lines`, `change_order_approvals`:**
+  - numbered per project (`CO-1`); lines may be negative (credits); tax rate, schedule impact and billing
+  - `draft` → `sent` → `approved` / `rejected`, or `void` from draft or sent
+  - approvals and rejections are append-only records: signer and method, or a reason
+- **`project_payment_items`, `project_payments`:** the billing schedule (copied from the acceptance, plus one item per approved change order) and payments received.
+- **`project_updates`, `project_references`:** append-only progress feed and links to photos and documents.
+- **`project_events`:** append-only trail with actor, IP address and browser.
+- **Functions and triggers:**
+  - `project_source_check()`: a project must come from an accepted version of its estimate, belong to that estimate's customer and opportunity, and carry exactly the accepted total and tax.
+  - `freeze_except(columns…)`: a row may change only in the listed columns and is never deleted. It guards `projects` (links, contract and creation details are frozen) and `project_payment_items` (only the due date and milestone can change).
+  - `void_only()`: payments and costs are never deleted or edited; they can be voided once, with a reason.
+  - `change_order_guard()` and `change_order_line_guard()`: content is frozen once sent, and status moves only forward. Change orders are never deleted.
+  - `reject_row_update()` (from 0003) guards scope items, approvals, updates, references and events.
+- **`opportunity_activities.kind`:** adds `project_created`, `project_completed` and `change_order_approved` (constraint dropped and recreated).
+
+**Why:** turning accepted estimates into projects and running them. Design: [docs/PROJECTS.md](../docs/PROJECTS.md).
+
+**Impact:**
+
+- New tables; one check constraint widened. Recreating it scans `opportunity_activities` once, which is quick.
+- No existing data changes. Estimates and acceptances are only read.
+- A refused `projects` insert still uses up a project number, so numbers can have gaps.
+
+---
+
 ## 0006_estimates (Milestone 6, 2026-11-30)
 
 **What:**

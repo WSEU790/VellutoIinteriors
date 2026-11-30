@@ -199,7 +199,7 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     await pool.query(`
       INSERT INTO leads (id, created_at, status, name, email, phone, location, renovation_type, budget, timeline, description, consent_at, estimate_amount, notes)
       VALUES
-        ('11111111-1111-4111-8111-111111111111', now() - interval '10 days', 'estimate_sent', 'Ana Lopez', 'ana@example.com', '(561) 555-0101',
+        ('11111111-1111-4111-8111-111111111111', '2026-11-10T09:00:00Z', 'estimate_sent', 'Ana Lopez', 'ana@example.com', '(561) 555-0101',
          'Boca Raton', 'Kitchen', '$50k', 'Soon', 'Full kitchen', now(), 84500.50,
          '[{"at":"2026-11-20T15:00:00Z","text":"Called, site visit booked"},{"at":"2026-11-22T10:30:00Z","text":"Estimate emailed"},{"at":"2026-11-23T10:30:00Z","text":"  "}]'),
         ('22222222-2222-4222-8222-222222222222', now() - interval '3 days', 'lost', 'Ben Ortiz', 'ben@example.com', '954-555-0102',
@@ -342,6 +342,129 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     // The trail is append-only.
     await pool.query(`INSERT INTO estimate_events (estimate_id, version, kind) VALUES ($1, 1, 'created')`, [e.id]);
     await expect(pool.query(`DELETE FROM estimate_events`)).rejects.toThrow(/append-only/);
+  });
+
+  it('upgrades a Milestone 6 database with an accepted estimate through 0007 and guards projects and money records', async () => {
+    const pool = poolFor();
+    const m6 = await fixtures({});
+    for (const f of ['0001_baseline_leads.sql', '0002_identity_access.sql', '0003_leads_and_sources.sql', '0004_customers.sql', '0005_pipeline.sql', '0006_estimates.sql']) {
+      await writeFile(path.join(m6, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m6);
+    const { rows: [u] } = await pool.query(`INSERT INTO users (email, full_name, role) VALUES ('pm@example.com', 'Pat Manager', 'project_manager') RETURNING id`);
+    const { rows: [c] } = await pool.query(`INSERT INTO customers (name, email) VALUES ('Ana Lopez', 'ana@example.com') RETURNING id`);
+    const { rows: [o] } = await pool.query(
+      `INSERT INTO opportunities (customer_id, title, stage_id, status, value_cents, closed_at)
+       VALUES ($1, 'Kitchen', (SELECT id FROM pipeline_stages ORDER BY position LIMIT 1), 'won', 2140000, now()) RETURNING id`,
+      [c.id],
+    );
+    const { rows: [e] } = await pool.query(`INSERT INTO estimates (opportunity_id, customer_id, title) VALUES ($1, $2, 'Kitchen') RETURNING id`, [o.id, c.id]);
+    const { rows: [v] } = await pool.query(`INSERT INTO estimate_versions (estimate_id, version, title, tax_rate_bp) VALUES ($1, 1, 'Kitchen', 700) RETURNING id`, [e.id]);
+    const { rows: [s] } = await pool.query(`INSERT INTO estimate_sections (version_id, position, kind, title) VALUES ($1, 0, 'included', 'Cabinetry') RETURNING id`, [v.id]);
+    const { rows: [item] } = await pool.query(
+      `INSERT INTO estimate_items (version_id, section_id, position, kind, name, quantity, unit, unit_price_cents, taxable)
+       VALUES ($1, $2, 0, 'material', 'Cabinets', 1, 'lot', 2000000, true) RETURNING id`,
+      [v.id, s.id],
+    );
+    await pool.query(
+      `UPDATE estimate_versions SET status = 'issued', issued_at = now(), valid_until = current_date + 30,
+              subtotal_cents = 2000000, discount_cents = 0, tax_cents = 140000, total_cents = 2140000, snapshot = '{}' WHERE id = $1`,
+      [v.id],
+    );
+    await pool.query(`UPDATE estimate_versions SET status = 'accepted' WHERE id = $1`, [v.id]);
+    await pool.query(
+      `INSERT INTO estimate_acceptances (version_id, accepted_at, signer_name, method, selected_item_ids, subtotal_cents, discount_cents, tax_cents, total_cents, payments, recorded_by)
+       VALUES ($1, now(), 'Ana Lopez', 'signed_proposal', ARRAY[$2::uuid], 2000000, 0, 140000, 2140000, '[]', $3)`,
+      [v.id, item.id, u.id],
+    );
+    await expect(pool.query(`INSERT INTO opportunity_activities (opportunity_id, kind) VALUES ($1, 'project_created')`, [o.id])).rejects.toThrow(/kind_check/);
+    const before = await pool.query(`SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) AS h FROM (SELECT * FROM estimate_versions) t`);
+
+    await migrate(pool, REPO_MIGRATIONS);
+    const after = await pool.query(`SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) AS h FROM (SELECT * FROM estimate_versions) t`);
+    expect(after.rows[0].h).toBe(before.rows[0].h);
+    await pool.query(`INSERT INTO opportunity_activities (opportunity_id, kind) VALUES ($1, 'project_created')`, [o.id]);
+
+    // A project must match its accepted version, customer, opportunity and accepted total.
+    const project = (contract: number, extra = `NULL, NULL`) =>
+      pool.query(
+        `INSERT INTO projects (customer_id, opportunity_id, estimate_id, estimate_version_id, title,
+                               original_contract_cents, original_tax_cents, original_revenue_cents, duplicate_reason, duplicate_authorized_by)
+         VALUES ($1, $2, $3, $4, 'Kitchen', $5::bigint, 140000, $5::bigint - 140000, ${extra}) RETURNING id, number`,
+        [c.id, o.id, e.id, v.id, contract],
+      );
+    await expect(project(2000000)).rejects.toThrow(/original contract is the accepted total/);
+    const { rows: [p] } = await project(2140000);
+    expect(p.number).toBeGreaterThanOrEqual(1001); // a refused insert still uses up a number
+    await expect(project(2140000)).rejects.toThrow(/projects_one_per_estimate/);
+    await expect(project(2140000, `'Second phase', NULL`)).rejects.toThrow(/projects_duplicate/);
+    await project(2140000, `'Second phase billed separately', '${u.id}'`);
+
+    // Frozen links and contract; only working fields change; no deletes.
+    await expect(pool.query(`UPDATE projects SET original_contract_cents = 1 WHERE id = $1`, [p.id])).rejects.toThrow(/keeps its original record/);
+    await expect(pool.query(`UPDATE projects SET estimate_id = estimate_id, customer_id = gen_random_uuid() WHERE id = $1`, [p.id])).rejects.toThrow(/keeps its original record/);
+    await pool.query(`UPDATE projects SET status = 'in_progress', title = 'Kitchen, Lopez', updated_at = now() WHERE id = $1`, [p.id]);
+    await expect(pool.query(`UPDATE projects SET status = 'completed' WHERE id = $1`, [p.id])).rejects.toThrow(/projects_completed/);
+    await expect(pool.query(`DELETE FROM projects WHERE id = $1`, [p.id])).rejects.toThrow(/cannot be deleted/);
+
+    // Scope is append-only.
+    await pool.query(
+      `INSERT INTO project_scope_items (project_id, position, source, estimate_item_id, section_title, section_kind, kind, name, quantity, unit, unit_price_cents, amount_cents, taxable)
+       VALUES ($1, 0, 'estimate', $2, 'Cabinetry', 'included', 'material', 'Cabinets', 1, 'lot', 2000000, 2000000, true)`,
+      [p.id, item.id],
+    );
+    await expect(pool.query(`UPDATE project_scope_items SET amount_cents = 1`)).rejects.toThrow(/append-only/);
+
+    // Change orders: lines editable while draft, frozen once sent; status moves forward only.
+    const { rows: [co] } = await pool.query(`INSERT INTO change_orders (project_id, number, title) VALUES ($1, 1, 'Pantry shelving') RETURNING id`, [p.id]);
+    const line = `INSERT INTO change_order_lines (change_order_id, position, kind, name, quantity, unit, unit_price_cents) VALUES ($1, $2, 'custom', 'Shelving', 1, 'lot', $3)`;
+    await pool.query(line, [co.id, 0, 150000]);
+    await pool.query(line, [co.id, 1, -20000]);
+    await pool.query(`DELETE FROM change_order_lines WHERE change_order_id = $1 AND position = 1`, [co.id]);
+    await expect(pool.query(`UPDATE change_orders SET status = 'approved', decided_at = now() WHERE id = $1`, [co.id])).rejects.toThrow(/cannot go from draft to approved/);
+    await pool.query(`UPDATE change_orders SET status = 'sent', sent_at = now(), subtotal_cents = 150000, total_cents = 150000 WHERE id = $1`, [co.id]);
+    await expect(pool.query(`UPDATE change_orders SET total_cents = 1 WHERE id = $1`, [co.id])).rejects.toThrow(/was sent to the customer/);
+    await expect(pool.query(line, [co.id, 2, 100])).rejects.toThrow(/cannot be changed/);
+    await expect(pool.query(`UPDATE change_order_lines SET unit_price_cents = 1 WHERE change_order_id = $1`, [co.id])).rejects.toThrow(/cannot be changed/);
+    await expect(pool.query(`DELETE FROM change_orders WHERE id = $1`, [co.id])).rejects.toThrow(/cannot be deleted/);
+    await pool.query(`UPDATE change_orders SET status = 'approved', decided_at = now() WHERE id = $1`, [co.id]);
+    await expect(pool.query(`UPDATE change_orders SET status = 'void', voided_at = now(), void_reason = 'x' WHERE id = $1`, [co.id])).rejects.toThrow(/cannot go from approved to void/);
+    await expect(
+      pool.query(`INSERT INTO change_order_approvals (change_order_id, decision, decided_at, recorded_by) VALUES ($1, 'approved', now(), $2)`, [co.id, u.id]),
+    ).rejects.toThrow(/change_order_approvals_shape/);
+    await pool.query(
+      `INSERT INTO change_order_approvals (change_order_id, decision, signer_name, method, decided_at, recorded_by) VALUES ($1, 'approved', 'Ana Lopez', 'email', now(), $2)`,
+      [co.id, u.id],
+    );
+    await expect(pool.query(`DELETE FROM change_order_approvals`)).rejects.toThrow(/append-only/);
+
+    // Payment schedule: amounts never change; payments and costs are void-only.
+    const { rows: [pi] } = await pool.query(
+      `INSERT INTO project_payment_items (project_id, position, kind, label, amount_cents, source) VALUES ($1, 0, 'deposit', 'Deposit', 642000, 'estimate') RETURNING id`,
+      [p.id],
+    );
+    await pool.query(`UPDATE project_payment_items SET due_on = current_date + 7 WHERE id = $1`, [pi.id]);
+    await expect(pool.query(`UPDATE project_payment_items SET amount_cents = 1 WHERE id = $1`, [pi.id])).rejects.toThrow(/keeps its original record/);
+    await expect(pool.query(`DELETE FROM project_payment_items WHERE id = $1`, [pi.id])).rejects.toThrow(/cannot be deleted/);
+    const { rows: [pay] } = await pool.query(
+      `INSERT INTO project_payments (project_id, payment_item_id, received_on, amount_cents, method, recorded_by) VALUES ($1, $2, current_date, 642000, 'check', $3) RETURNING id`,
+      [p.id, pi.id, u.id],
+    );
+    await expect(pool.query(`UPDATE project_payments SET amount_cents = 1 WHERE id = $1`, [pay.id])).rejects.toThrow(/can only be voided/);
+    await expect(pool.query(`DELETE FROM project_payments WHERE id = $1`, [pay.id])).rejects.toThrow(/void them instead/);
+    await expect(pool.query(`UPDATE project_payments SET voided_at = now() WHERE id = $1`, [pay.id])).rejects.toThrow(/project_payments_void/);
+    await pool.query(`UPDATE project_payments SET voided_at = now(), voided_by = $2, void_reason = 'Bounced' WHERE id = $1`, [pay.id, u.id]);
+    await expect(pool.query(`UPDATE project_payments SET void_reason = 'Changed' WHERE id = $1`, [pay.id])).rejects.toThrow(/already void/);
+    const { rows: [cost] } = await pool.query(
+      `INSERT INTO project_costs (project_id, category, incurred_on, description, amount_cents, recorded_by) VALUES ($1, 'materials', current_date, 'Cabinet boxes', 900000, $2) RETURNING id`,
+      [p.id, u.id],
+    );
+    await expect(pool.query(`UPDATE project_costs SET amount_cents = 2 WHERE id = $1`, [cost.id])).rejects.toThrow(/can only be voided/);
+    await expect(pool.query(`DELETE FROM project_costs`)).rejects.toThrow(/void them instead/);
+
+    // The trail is append-only.
+    await pool.query(`INSERT INTO project_events (project_id, kind, actor_user_id) VALUES ($1, 'created', $2)`, [p.id, u.id]);
+    await expect(pool.query(`UPDATE project_events SET kind = 'updated'`)).rejects.toThrow(/append-only/);
   });
 
   it('rolls back a failing migration completely and keeps earlier ones', async () => {

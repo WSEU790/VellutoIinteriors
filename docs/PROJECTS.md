@@ -118,7 +118,7 @@ The API scopes field crew to their assigned projects and removes prices, costs a
 
 **Database-enforced rules (triggers and checks):**
 
-- `projects`: the original contract, the estimate links and creation details can never change.
+- `projects`: created only from an accepted version of its estimate, for that estimate's customer and opportunity, with exactly the accepted total. The original contract, the estimate links and creation details can never change, and projects are never deleted.
 - `project_scope_items`, `change_order_approvals`, `project_events`: append-only.
 - `change_orders` and their lines: content is frozen once sent; status moves only *draft → sent → approved / rejected*, or to *void* from draft or sent.
 - `project_payment_items`: amounts and sources never change; only the due date and milestone link can.
@@ -126,7 +126,7 @@ The API scopes field crew to their assigned projects and removes prices, costs a
 
 **Changes to existing tables:**
 
-- `opportunity_activities.kind` gains `project_created` and `change_order_approved`.
+- `opportunity_activities.kind` gains `project_created`, `project_completed` and `change_order_approved`.
 - No estimate data changes.
 
 ## API
