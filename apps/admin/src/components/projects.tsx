@@ -141,6 +141,10 @@ const EVENT: Record<ProjectEvent['kind'], { icon: LucideIcon; label: string }> =
   change_order_voided: { icon: Ban, label: 'Change order voided' },
   update_posted: { icon: MessageSquareText, label: 'Progress update' },
   pdf_generated: { icon: Download, label: 'PDF generated' },
+  invoice_issued: { icon: Receipt, label: 'Invoice issued' },
+  invoice_voided: { icon: Ban, label: 'Invoice voided' },
+  allocation_added: { icon: HandCoins, label: 'Payment applied' },
+  allocation_voided: { icon: Ban, label: 'Payment removed from invoice' },
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -273,7 +277,20 @@ export function describeProjectEvent(e: ProjectEvent): TimelineItem {
       title = `${kind.label}${Number(d.references) ? ` with ${String(d.references)} link${Number(d.references) === 1 ? '' : 's'}` : ''}`;
       break;
     case 'pdf_generated':
-      title = `PDF of ${co(d.changeOrder)}`;
+      title = d.receipt ? `Receipt ${String(d.receipt)} printed` : `PDF of ${co(d.changeOrder)}`;
+      break;
+    case 'invoice_issued':
+      title = `Invoice ${String(d.invoice)} issued`;
+      lines.push(`${formatUsd(Number(d.totalCents))} · due ${day(String(d.dueDate))}`);
+      break;
+    case 'invoice_voided':
+      title = `Invoice ${String(d.invoice)} voided`;
+      if (d.reason) lines.push(String(d.reason));
+      break;
+    case 'allocation_added':
+    case 'allocation_voided':
+      title = `${e.kind === 'allocation_added' ? 'Payment applied to' : 'Payment removed from'} ${String(d.invoice)}`;
+      lines.push(`${formatUsd(Number(d.amountCents))}${d.receipt ? ` · ${String(d.receipt)}` : ''}${d.reason ? ` · ${String(d.reason)}` : ''}`);
       break;
     case 'updated':
     case 'payment_item_updated':

@@ -13,6 +13,8 @@ import type { EstimateService } from './estimates/service.js';
 import { catalogRouter, estimatesRouter } from './estimates/routes.js';
 import type { ProjectService } from './projects/service.js';
 import { projectsRouter, vendorsRouter } from './projects/routes.js';
+import type { InvoiceService } from './invoices/service.js';
+import { billingRouter, invoicesRouter, paymentsRouter, projectInvoicesRouter, statementsRouter } from './invoices/routes.js';
 import { opportunitiesRouter, pipelineRouter } from './pipeline/routes.js';
 import type { LeadService } from './leads/service.js';
 import type { MarketingService } from './marketing/service.js';
@@ -38,6 +40,7 @@ export interface AppDeps {
   pipeline: PipelineService;
   estimates: EstimateService;
   projects: ProjectService;
+  invoices: InvoiceService;
   notifiers: LeadNotifier[];
   identity: IdentityService;
   /** Override sign-in rate limits (tests only; production uses the defaults). */
@@ -131,11 +134,16 @@ export function createApp(deps: AppDeps): Express {
   const csrf = protectMutations(config.corsOrigins);
   app.use('/api/leads', csrf, session, staffLeadsRouter(deps.leads, deps.customers));
   app.use('/api/customers', csrf, session, customersRouter(deps.customers));
+  app.use('/api/customers', csrf, session, statementsRouter(deps.invoices));
   app.use('/api/pipeline', csrf, session, pipelineRouter(deps.pipeline));
   app.use('/api/opportunities', csrf, session, opportunitiesRouter(deps.pipeline));
   app.use('/api/catalog', csrf, session, catalogRouter(deps.estimates));
   app.use('/api/estimates', csrf, session, estimatesRouter(deps.estimates));
   app.use('/api/projects', csrf, session, projectsRouter(deps.projects));
+  app.use('/api/projects', csrf, session, projectInvoicesRouter(deps.invoices));
+  app.use('/api/invoices', csrf, session, invoicesRouter(deps.invoices));
+  app.use('/api/payments', csrf, session, paymentsRouter(deps.invoices));
+  app.use('/api/billing', csrf, session, billingRouter(deps.invoices));
   app.use('/api/vendors', csrf, session, vendorsRouter(deps.projects));
   app.use('/api/marketing', csrf, session, marketingRouter(deps.marketing));
   app.use('/api/auth', csrf, session, authRouter(deps.identity, config.session, deps.authRateLimits));

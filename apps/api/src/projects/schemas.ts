@@ -303,6 +303,8 @@ export type PaymentItemUpdateInput = z.infer<typeof paymentItemUpdateSchema>;
 export const paymentSchema = z
   .object({
     paymentItemId: uuid.nullable().optional(),
+    /** Apply it to this invoice first; any rest goes to the oldest open invoices (Milestone 8). */
+    invoiceId: uuid.nullable().optional(),
     receivedOn: day,
     amountCents: cents(1, PROJECT_LIMITS.maxAmountCents),
     method: z.enum(PAYMENT_METHODS, { error: 'Choose how it was paid.' }),

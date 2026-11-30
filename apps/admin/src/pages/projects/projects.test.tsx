@@ -78,9 +78,10 @@ function detail(role: Role, extra: Partial<ProjectDetailResponse> = {}): Project
     acceptedTotals: money ? { subtotalCents: 4_530_000, discountCents: 0, taxCents: 290_500, totalCents: 4_820_500 } : null,
     reconciliation: money ? r : null,
     paymentItems: money
-      ? items.map((i) => ({ ...i, label: i.kind === 'deposit' ? 'Deposit' : i.kind === 'progress' ? 'Cabinet delivery' : 'Final payment', dueText: null, source: 'estimate' as const, changeOrderNumber: null, milestoneId: null, state: states.get(i.id)! }))
+      ? items.map((i) => ({ ...i, label: i.kind === 'deposit' ? 'Deposit' : i.kind === 'progress' ? 'Cabinet delivery' : 'Final payment', dueText: null, source: 'estimate' as const, changeOrderNumber: null, milestoneId: null, state: states.get(i.id)!, invoicedCents: 0, invoiceNumbers: [] }))
       : null,
-    payments: money ? [{ id: 'pay1', paymentItemId: 'i-dep', receivedOn: '2026-12-01', amountCents: 1_446_150, method: 'check', reference: 'Check 1042', note: null, recordedBy: { id: 'b', fullName: 'Bea Books' }, recordedAt: '2026-12-01T12:00:00Z', voidedAt: null, voidedBy: null, voidReason: null }] : null,
+    payments: money ? [{ id: 'pay1', receiptNumber: 1001, allocatedCents: 0, paymentItemId: 'i-dep', receivedOn: '2026-12-01', amountCents: 1_446_150, method: 'check', reference: 'Check 1042', note: null, recordedBy: { id: 'b', fullName: 'Bea Books' }, recordedAt: '2026-12-01T12:00:00Z', voidedAt: null, voidedBy: null, voidReason: null }] : null,
+    invoices: money ? [] : null,
     budgets: money ? [] : null,
     costs: money ? [] : null,
     profitability: money ? { revenueCents: 4_530_000, costCents: 0, grossProfitCents: 4_530_000, marginBp: 10_000, budgetCents: null, plannedProfitCents: null, categories: [] } : null,

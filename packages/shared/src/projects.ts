@@ -9,6 +9,7 @@
 import type { Role } from './auth.js';
 import type { CustomerRef } from './customers.js';
 import { type LineKind, parseQuantity } from './estimates.js';
+import type { InvoiceListItem } from './invoices.js';
 import type { PersonRef } from './leads.js';
 
 // ---------------------------------------------------------------------------
@@ -154,6 +155,7 @@ export const PROJECT_EVENT_KINDS = [
   'budget_updated', 'cost_recorded', 'cost_voided', 'payment_item_updated', 'payment_recorded', 'payment_voided',
   'change_order_created', 'change_order_saved', 'change_order_sent', 'change_order_approved', 'change_order_rejected', 'change_order_voided',
   'update_posted', 'pdf_generated',
+  'invoice_issued', 'invoice_voided', 'allocation_added', 'allocation_voided',
 ] as const;
 export type ProjectEventKind = (typeof PROJECT_EVENT_KINDS)[number];
 
@@ -685,10 +687,17 @@ export interface PaymentItem {
   milestoneId: string | null;
   dueOn: string | null;
   state: PaymentItemState;
+  /** Billed on issued invoices (Milestone 8), and their numbers. */
+  invoicedCents: number;
+  invoiceNumbers: number[];
 }
 
 export interface Payment {
   id: string;
+  /** RCT number (Milestone 8). */
+  receiptNumber: number | null;
+  /** Applied to invoices (Milestone 8). */
+  allocatedCents: number;
   paymentItemId: string | null;
   receivedOn: string;
   amountCents: number;
@@ -797,6 +806,8 @@ export interface ProjectDetailResponse {
   reconciliation: ProjectReconciliation | null;
   paymentItems: PaymentItem[] | null;
   payments: Payment[] | null;
+  /** The project's invoices, drafts included (Milestone 8). */
+  invoices: InvoiceListItem[] | null;
   budgets: { category: CostCategory; budgetCents: number }[] | null;
   costs: Cost[] | null;
   profitability: Profitability | null;

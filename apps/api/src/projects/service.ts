@@ -20,6 +20,8 @@ import {
   estimateNumber,
   formatUsd,
   hasPermission,
+  invoiceNumber,
+  receiptNumber,
   lineAmountCents,
   profitability,
   projectMoves,
@@ -48,6 +50,8 @@ import { getSettings } from '../estimates/store.js';
 import { HttpError } from '../middleware/errors.js';
 import { findOpportunity, insertOpportunityActivity } from '../pipeline/store.js';
 import { renderChangeOrderPdf } from './pdf.js';
+import { applyCredit } from '../invoices/allocate.js';
+import { findInvoice, insertInvoiceEvent, insertReceipt, invoiceLines, invoiceNumbersByItem, invoicedByItem, projectInvoices, takeNumber, toInvoiceListItem, voidAllocations } from '../invoices/store.js';
 import type {
   ApproveInput,
   BudgetInput,
@@ -304,6 +308,7 @@ export class ProjectService {
         reconciliation: null,
         paymentItems: null,
         payments: null,
+        invoices: null,
         budgets: null,
         costs: null,
         profitability: null,
@@ -311,7 +316,14 @@ export class ProjectService {
       };
     }
 
-    const [itemRows, payments, events] = await Promise.all([listPaymentItems(db, id), listPayments(db, id), listProjectEvents(db, id)]);
+    const [itemRows, payments, events, invoiced, invoiceNumbers, invoiceRows] = await Promise.all([
+      listPaymentItems(db, id),
+      listPayments(db, id),
+      listProjectEvents(db, id),
+      invoicedByItem(db, id),
+      invoiceNumbersByItem(db, id),
+      projectInvoices(db, id),
+    ]);
     const approved = changeOrders.filter((c) => c.status === 'approved');
     const reconciliation = reconcileProject({
       originalContractCents: Number(row.original_contract_cents),
@@ -368,8 +380,11 @@ export class ProjectService {
         milestoneId: i.milestone_id,
         dueOn: i.due_on,
         state: states.get(i.id)!,
+        invoicedCents: invoiced[i.id] ?? 0,
+        invoiceNumbers: invoiceNumbers[i.id] ?? [],
       })),
       payments,
+      invoices: invoiceRows.map((r) => toInvoiceListItem(r, today)),
       ...financials,
       events,
     };
@@ -1286,8 +1301,19 @@ export class ProjectService {
       const row = await this.lock(db, auth, id);
       if (input.receivedOn > (await this.today(db))) throw invalid({ receivedOn: "A payment can't be received in the future." });
       let label: string | null = null;
-      if (input.paymentItemId) {
-        const item = (await listPaymentItems(db, id)).find((i) => i.id === input.paymentItemId);
+      let paymentItemId = input.paymentItemId ?? null;
+      let invoiceLabel: string | null = null;
+      if (input.invoiceId) {
+        const inv = await findInvoice(db, input.invoiceId);
+        if (!inv || inv.project_id !== id) throw invalid({ invoiceId: "Choose one of this project's invoices." });
+        if (inv.status !== 'issued') throw invalid({ invoiceId: 'Payments are applied to issued invoices only.' });
+        invoiceLabel = invoiceNumber(inv.number);
+        // A payment for a one-item invoice also counts against that billing item.
+        const charges = (await invoiceLines(db, inv.id)).filter((l) => l.amountCents > 0);
+        if (!paymentItemId && charges.length === 1) paymentItemId = charges[0]!.paymentItemId;
+      }
+      if (paymentItemId) {
+        const item = (await listPaymentItems(db, id)).find((i) => i.id === paymentItemId);
         if (!item) throw invalid({ paymentItemId: "Choose one of this project's scheduled payments." });
         if (Number(item.amount_cents) < 0) throw invalid({ paymentItemId: 'A credit is not paid. Choose another scheduled payment.' });
         label = item.label;
@@ -1301,7 +1327,7 @@ export class ProjectService {
         throw new HttpError(409, message, { amountCents: message });
       }
       const paymentId = await insertPayment(db, id, {
-        paymentItemId: input.paymentItemId ?? null,
+        paymentItemId,
         receivedOn: input.receivedOn,
         amountCents: input.amountCents,
         method: input.method,
@@ -1309,9 +1335,22 @@ export class ProjectService {
         note: input.note ?? null,
         recordedBy: auth.user.id,
       });
-      const details = { paymentId, amountCents: input.amountCents, method: input.method, receivedOn: input.receivedOn, item: label, outstandingCents: outstanding - input.amountCents };
+      // Every payment gets the next receipt number, and is applied to open invoices (this one first).
+      const receipt = await takeNumber(db, 'receipt');
+      await insertReceipt(db, paymentId, receipt);
+      const details = {
+        paymentId,
+        receipt: receiptNumber(receipt),
+        amountCents: input.amountCents,
+        method: input.method,
+        receivedOn: input.receivedOn,
+        item: label,
+        ...(invoiceLabel ? { invoice: invoiceLabel } : {}),
+        outstandingCents: outstanding - input.amountCents,
+      };
       await this.event(db, row, 'payment_recorded', auth, meta, details);
-      await this.audit(db, auth, meta, 'project.payment_recorded', row, details);
+      const applied = await applyCredit(db, { projectId: id, actorId: auth.user.id, meta, paymentId, firstInvoiceId: input.invoiceId ?? null, receiptNumbers: { [paymentId]: receipt } });
+      await this.audit(db, auth, meta, 'project.payment_recorded', row, { ...details, appliedTo: applied.map((a) => ({ invoice: invoiceNumber(a.invoiceNumber), amountCents: a.amountCents })) });
       await touchProject(db, id);
     });
     return this.reload(auth, id);
@@ -1320,10 +1359,19 @@ export class ProjectService {
   async voidPayment(auth: AuthContext, id: string, paymentId: string, reason: string, meta: RequestMeta): Promise<ProjectDetailResponse> {
     await withTransaction(this.pool, async (db) => {
       const row = await this.lock(db, auth, id);
-      const result = await voidMoneyRow(db, 'project_payments', id, paymentId, auth.user.id, reason);
-      if (!result) throw new HttpError(404, 'Payment not found.');
-      if (result.alreadyVoid) throw new HttpError(409, 'This payment is already void.');
-      const details = { paymentId, amountCents: result.amountCents, reason };
+      const { rows: [existing] } = await db.query<{ voided_at: Date | null }>('SELECT voided_at FROM project_payments WHERE project_id = $1 AND id = $2 FOR UPDATE', [id, paymentId]);
+      if (!existing) throw new HttpError(404, 'Payment not found.');
+      if (existing.voided_at) throw new HttpError(409, 'This payment is already void.');
+      // Its allocations go first: the invoices it paid are open again.
+      const released = await voidAllocations(db, { paymentId }, auth.user.id, `Payment voided: ${reason}`.slice(0, 500));
+      for (const a of released) {
+        const inv = (await findInvoice(db, a.invoiceId))!;
+        const d = { allocationId: a.id, paymentId, amountCents: a.amountCents, invoice: invoiceNumber(inv.number), reason: 'Payment voided' };
+        await insertInvoiceEvent(db, { invoiceId: a.invoiceId, kind: 'allocation_voided', actorId: auth.user.id, meta, details: d });
+        await this.event(db, row, 'allocation_voided', auth, meta, d);
+      }
+      const result = (await voidMoneyRow(db, 'project_payments', id, paymentId, auth.user.id, reason))!;
+      const details = { paymentId, amountCents: result.amountCents, reason, releasedCents: released.reduce((a, r) => a + r.amountCents, 0) };
       await this.event(db, row, 'payment_voided', auth, meta, details);
       await this.audit(db, auth, meta, 'project.payment_voided', row, details);
       await touchProject(db, id);

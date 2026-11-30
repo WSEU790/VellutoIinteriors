@@ -1101,15 +1101,20 @@ interface MoneyRow {
 }
 
 export async function listPayments(db: Queryable, projectId: string): Promise<Payment[]> {
-  const { rows } = await db.query<MoneyRow & { payment_item_id: string | null; received_on: string; method: PaymentMethod; reference: string | null; note: string | null }>(
+  const { rows } = await db.query<MoneyRow & { payment_item_id: string | null; received_on: string; method: PaymentMethod; reference: string | null; note: string | null; receipt_number: number | null; allocated: string }>(
     `SELECT pay.id, pay.payment_item_id, ${day('pay.received_on')} AS received_on, pay.amount_cents, pay.method, pay.reference, pay.note,
-            pay.recorded_by, rb.full_name AS recorded_by_name, pay.recorded_at, pay.voided_at, pay.voided_by, vb.full_name AS voided_by_name, pay.void_reason
+            pay.recorded_by, rb.full_name AS recorded_by_name, pay.recorded_at, pay.voided_at, pay.voided_by, vb.full_name AS voided_by_name, pay.void_reason,
+            rc.number AS receipt_number,
+            coalesce((SELECT sum(a.amount_cents) FROM payment_allocations a WHERE a.payment_id = pay.id AND a.voided_at IS NULL), 0) AS allocated
        FROM project_payments pay JOIN users rb ON rb.id = pay.recorded_by LEFT JOIN users vb ON vb.id = pay.voided_by
+       LEFT JOIN payment_receipts rc ON rc.payment_id = pay.id
       WHERE pay.project_id = $1 ORDER BY pay.received_on, pay.recorded_at`,
     [projectId],
   );
   return rows.map((r) => ({
     id: r.id,
+    receiptNumber: r.receipt_number,
+    allocatedCents: Number(r.allocated),
     paymentItemId: r.payment_item_id,
     receivedOn: r.received_on,
     amountCents: Number(r.amount_cents),

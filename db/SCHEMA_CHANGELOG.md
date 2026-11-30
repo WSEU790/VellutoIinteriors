@@ -20,6 +20,16 @@ Rules:
 
 ---
 
+## 0010_invoice_total_check (Milestone 8, 2026-11-30)
+
+**What:** `invoices_total` now applies only to issued invoices (`status <> 'issued' OR total_cents >= 0`). It was `status = 'draft' OR total_cents >= 0`.
+
+**Why:** a draft whose lines were all credits (which can't be issued) couldn't be voided, because voiding changed its status away from draft. Found by the invoice integration tests before release.
+
+**Impact:** one constraint dropped and recreated on `invoices`; no data changes.
+
+---
+
 ## 0009_invoices (Milestone 8, 2026-11-30)
 
 **What:**
