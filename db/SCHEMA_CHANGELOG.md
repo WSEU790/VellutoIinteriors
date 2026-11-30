@@ -20,6 +20,38 @@ Rules:
 
 ---
 
+## 0009_invoices (Milestone 8, 2026-11-30)
+
+**What:**
+
+- **`document_counters`:** the next invoice and receipt number, taken under a row lock when a document is issued, so numbers are sequential with no gaps.
+- **`billing_settings`:** one row: default payment terms in days (empty means due on receipt), invoice notes and statement notes. All start empty.
+- **`invoices`:**
+  - project and customer (the project's), kind (`deposit`, `progress`, `final`, `change_order`), status `draft` → `issued`, or `void` from either
+  - number (set at issue), issue and due dates, notes, total, and snapshots of the bill-to and business details taken at issue
+  - never deleted: a draft that isn't needed is voided and keeps no number
+- **`invoice_lines`:** each bills one billing-schedule item (`project_payment_items`), at most its amount and with the same sign. Credits are negative lines.
+- **`payment_allocations`:** parts of recorded payments (`project_payments`) applied to issued invoices; void-only.
+- **`payment_receipts`:** one receipt number per payment, append-only. **Existing payments are numbered** in the order they were recorded (from 1001).
+- **`invoice_events`:** append-only trail with actor, IP address and browser.
+- **Triggers:**
+  - `invoice_customer_check()`: an invoice belongs to its project's customer.
+  - `invoice_guard()`: issued invoices are frozen apart from voiding; only the lifecycle's status moves; issuing checks that the total equals the lines and that no billing item is invoiced beyond its amount; voiding needs the invoice's payments removed first; nothing is deleted.
+  - `invoice_line_guard()`: lines change only on drafts, and only bill the invoice's own project.
+  - `payment_allocation_check()`: allocations go to issued invoices of the payment's project, never beyond the payment's amount or the invoice's total; it locks both rows.
+  - `payment_void_allocations_check()` on `project_payments`: a payment is voided only after its allocations are removed.
+  - `void_only()` (from 0007) guards allocations; `reject_row_update()` (from 0003) guards receipts and invoice events.
+- **`project_events.kind`:** adds `invoice_issued`, `invoice_voided`, `allocation_added`, `allocation_voided` (constraint dropped and recreated).
+
+**Why:** invoices, receipts and statements that reconcile with the billing schedule and recorded payments without duplicating them. Design: [docs/INVOICES.md](../docs/INVOICES.md).
+
+**Impact:**
+
+- New tables and triggers; one check constraint widened, and one trigger added to `project_payments`.
+- No existing rows change. Receipt numbers for existing payments are new rows in `payment_receipts`.
+
+---
+
 ## 0008_field_punch_items (after the Milestone 7 review, 2026-11-30)
 
 **What:**

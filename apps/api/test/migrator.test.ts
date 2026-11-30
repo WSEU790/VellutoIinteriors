@@ -500,6 +500,98 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     await expect(pool.query(`INSERT INTO project_tasks (project_id, kind, title, status) VALUES ($1, 'task', 'Order', 'submitted')`, [p.id])).rejects.toThrow(/project_tasks_submitted_punch/);
   });
 
+  it('upgrades a Milestone 7 database through 0009: numbers existing payments, and guards invoices and allocations', async () => {
+    const pool = poolFor();
+    const m7 = await fixtures({});
+    for (const f of (await readdir(REPO_MIGRATIONS)).filter((f) => f.endsWith('.sql') && f < '0009')) {
+      await writeFile(path.join(m7, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m7);
+    const q = (sql: string, params: unknown[] = []) => pool.query(sql, params);
+    const { rows: [u] } = await q(`INSERT INTO users (email, full_name, role) VALUES ('bea@example.com', 'Bea', 'bookkeeper') RETURNING id`);
+    const { rows: [c] } = await q(`INSERT INTO customers (name, email) VALUES ('Ana', 'ana@example.com') RETURNING id`);
+    const { rows: [c2] } = await q(`INSERT INTO customers (name, email) VALUES ('Ben', 'ben@example.com') RETURNING id`);
+    const { rows: [o] } = await q(`INSERT INTO opportunities (customer_id, title, stage_id, status, closed_at) VALUES ($1, 'K', (SELECT id FROM pipeline_stages LIMIT 1), 'won', now()) RETURNING id`, [c.id]);
+    const { rows: [e] } = await q(`INSERT INTO estimates (opportunity_id, customer_id, title) VALUES ($1, $2, 'K') RETURNING id`, [o.id, c.id]);
+    const { rows: [v] } = await q(`INSERT INTO estimate_versions (estimate_id, version, title) VALUES ($1, 1, 'K') RETURNING id`, [e.id]);
+    await q(`UPDATE estimate_versions SET status = 'issued', issued_at = now(), valid_until = current_date, subtotal_cents = 10000, discount_cents = 0, tax_cents = 0, total_cents = 10000, snapshot = '{}' WHERE id = $1`, [v.id]);
+    await q(`UPDATE estimate_versions SET status = 'accepted' WHERE id = $1`, [v.id]);
+    await q(
+      `INSERT INTO estimate_acceptances (version_id, accepted_at, signer_name, method, selected_item_ids, subtotal_cents, discount_cents, tax_cents, total_cents, payments, recorded_by)
+       VALUES ($1, now(), 'Ana', 'email', '{}', 10000, 0, 0, 10000, '[]', $2)`,
+      [v.id, u.id],
+    );
+    const { rows: [p] } = await q(
+      `INSERT INTO projects (customer_id, opportunity_id, estimate_id, estimate_version_id, title, original_contract_cents, original_tax_cents, original_revenue_cents)
+       VALUES ($1, $2, $3, $4, 'K', 10000, 0, 10000) RETURNING id`,
+      [c.id, o.id, e.id, v.id],
+    );
+    const item = async (pos: number, kind: string, amount: number) =>
+      (await q(`INSERT INTO project_payment_items (project_id, position, kind, label, amount_cents, source) VALUES ($1, $2, $3, $4, $5, 'estimate') RETURNING id`, [p.id, pos, kind, kind, amount])).rows[0].id as string;
+    const deposit = await item(0, 'deposit', 3000);
+    const final = await item(1, 'final', 7000);
+    const pay = async (amount: number, at: string) =>
+      (await q(`INSERT INTO project_payments (project_id, received_on, amount_cents, method, recorded_by, recorded_at) VALUES ($1, current_date, $2, 'check', $3, $4) RETURNING id`, [p.id, amount, u.id, at])).rows[0].id as string;
+    const second = await pay(1000, '2026-11-02T10:00:00Z');
+    const first = await pay(3000, '2026-11-01T10:00:00Z');
+
+    await migrate(pool, REPO_MIGRATIONS);
+    // Existing payments are numbered in the order they were recorded; the next receipt follows.
+    expect((await q(`SELECT payment_id, number FROM payment_receipts ORDER BY number`)).rows).toEqual([
+      { payment_id: first, number: 1001 },
+      { payment_id: second, number: 1002 },
+    ]);
+    expect((await q(`SELECT kind, next_number FROM document_counters ORDER BY kind`)).rows).toEqual([
+      { kind: 'invoice', next_number: 1001 },
+      { kind: 'receipt', next_number: 1003 },
+    ]);
+    expect((await q(`SELECT default_due_days, invoice_notes FROM billing_settings`)).rows).toEqual([{ default_due_days: null, invoice_notes: null }]);
+
+    const draft = async (customer = c.id) => (await q(`INSERT INTO invoices (project_id, customer_id, kind) VALUES ($1, $2, 'deposit') RETURNING id`, [p.id, customer])).rows[0].id as string;
+    await expect(draft(c2.id)).rejects.toThrow(/belongs to its project's customer/);
+    const inv = await draft();
+    const line = (invoice: string, itemId: string, amount: number) => q(`INSERT INTO invoice_lines (invoice_id, position, payment_item_id, description, amount_cents) VALUES ($1, 0, $2, 'Deposit', $3)`, [invoice, itemId, amount]);
+    await expect(line(inv, deposit, 3001)).rejects.toThrow(/cannot exceed its billing item/);
+    await expect(line(inv, deposit, -100)).rejects.toThrow(/cannot exceed its billing item/);
+    await line(inv, deposit, 3000);
+    const issue = (invoice: string, number: number, total: number) =>
+      q(`UPDATE invoices SET status = 'issued', number = $2, total_cents = $3, issue_date = current_date, due_date = current_date, bill_to = '{}', business = '{}', issued_at = now(), issued_by = $4 WHERE id = $1`, [invoice, number, total, u.id]);
+    await expect(issue(inv, 1001, 2999)).rejects.toThrow(/total must equal its lines/);
+    await issue(inv, 1001, 3000);
+
+    // Frozen once issued; never deleted; a second invoice can't bill the deposit again.
+    await expect(q(`UPDATE invoices SET notes = 'x' WHERE id = $1`, [inv])).rejects.toThrow(/was issued and cannot be changed/);
+    await expect(q(`UPDATE invoice_lines SET amount_cents = 1 WHERE invoice_id = $1`, [inv])).rejects.toThrow(/cannot change/);
+    await expect(q(`DELETE FROM invoices WHERE id = $1`, [inv])).rejects.toThrow(/kept on record/);
+    const again = await draft();
+    await line(again, deposit, 500);
+    await expect(issue(again, 1002, 500)).rejects.toThrow(/invoiced beyond its amount/);
+    await q(`UPDATE invoices SET status = 'void', voided_at = now(), voided_by = $2, void_reason = 'Duplicate' WHERE id = $1`, [again, u.id]);
+
+    // Allocations: within the payment and the invoice; a paid invoice or payment can't be voided.
+    const allocate = (payment: string, invoice: string, amount: number) => q(`INSERT INTO payment_allocations (payment_id, invoice_id, amount_cents, created_by) VALUES ($1, $2, $3, $4)`, [payment, invoice, amount, u.id]);
+    await expect(allocate(second, inv, 1001)).rejects.toThrow(/beyond its amount/);
+    await allocate(first, inv, 2500);
+    await expect(allocate(second, inv, 600)).rejects.toThrow(/cannot be paid beyond its total/);
+    await allocate(second, inv, 500);
+    const finalInv = await draft();
+    await expect(allocate(second, finalInv, 100)).rejects.toThrow(/issued invoices only/);
+    await expect(q(`UPDATE invoices SET status = 'void', voided_at = now(), voided_by = $2, void_reason = 'x' WHERE id = $1`, [inv, u.id])).rejects.toThrow(/remove the payments applied/);
+    await expect(q(`UPDATE project_payments SET voided_at = now(), voided_by = $2, void_reason = 'Bounced' WHERE id = $1`, [second, u.id])).rejects.toThrow(/remove this payment's allocations/);
+    await q(`UPDATE payment_allocations SET voided_at = now(), voided_by = $2, void_reason = 'Bounced' WHERE payment_id = $1`, [second, u.id]);
+    await q(`UPDATE project_payments SET voided_at = now(), voided_by = $2, void_reason = 'Bounced' WHERE id = $1`, [second, u.id]);
+    await expect(q(`UPDATE payment_allocations SET amount_cents = 1 WHERE payment_id = $1`, [first])).rejects.toThrow(/can only be voided/);
+    await expect(allocate(second, inv, 100)).rejects.toThrow(/void payment cannot be applied/);
+
+    await expect(q(`UPDATE payment_receipts SET number = 1 WHERE payment_id = $1`, [first])).rejects.toThrow(/append-only/);
+    await q(`INSERT INTO invoice_events (invoice_id, kind, actor_user_id) VALUES ($1, 'issued', $2)`, [inv, u.id]);
+    await expect(q(`DELETE FROM invoice_events`)).rejects.toThrow(/append-only/);
+    await expect(q(`INSERT INTO invoices (project_id, customer_id, kind, number) VALUES ($1, $2, 'final', 1009)`, [p.id, c.id])).rejects.toThrow(/invoices_numbered|invoices_issued/);
+    await line(finalInv, final, 7000);
+    await expect(issue(finalInv, 1001, 7000)).rejects.toThrow(/invoices_number_key/);
+    await issue(finalInv, 1002, 7000);
+  });
+
   it('rolls back a failing migration completely and keeps earlier ones', async () => {
     const pool = poolFor();
     const dir = await fixtures({
