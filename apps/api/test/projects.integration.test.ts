@@ -217,7 +217,17 @@ describe.skipIf(!TEST_DATABASE_URL)('projects and operations (PostgreSQL)', () =
         ['Walnut cabinetry, 14 boxes', '1', 'lot', 'to_order'],
         ['Calacatta marble countertop', '50', 'sq ft', 'to_order'],
       ]);
-      expect(p.milestones.map((m) => m.title)).toEqual(['Kick-off & final measurements', 'Materials ordered', 'Materials delivered', 'Installation complete', 'Final walkthrough']);
+      expect(p.milestones.map((m) => m.title)).toEqual([
+        'Initial consultation and measurements',
+        'Design and scope approval',
+        'Contract and deposit received',
+        'Materials ordered',
+        'Site preparation',
+        'Materials delivered',
+        'Installation in progress',
+        'Final walkthrough and punch list',
+        'Project completion and sign-off',
+      ]);
       expect(p.members).toEqual([expect.objectContaining({ user: expect.objectContaining({ id: people.pm!.id }), role: 'project_manager' })]);
       expect(p.events!.map((e) => e.kind)).toEqual(['created']);
       expect(p.events![0]!.details).toMatchObject({ estimateNumber: p.project.estimate.number, originalContractCents: TOTAL, scopeItems: 4 });
@@ -441,6 +451,13 @@ describe.skipIf(!TEST_DATABASE_URL)('projects and operations (PostgreSQL)', () =
       expect(p.reconciliation).toMatchObject({ originalContractCents: TOTAL, approvedChangeOrdersCents: 233_550, revisedContractCents: TOTAL + 233_550, scheduledCents: TOTAL + 233_550, reconciles: true });
       expect(p.materials.map((m) => m.description)).toContain('Walnut shelving');
       expect(p.project.targetCompletionOn).toBe('2027-03-29');
+      // The project manager can override the date the change order set; the override is audited.
+      await as('books').patch(`/api/projects/${p.project.id}`).send({ targetCompletionOn: '2027-04-02' }).expect(403);
+      p = (await as('pm').patch(`/api/projects/${p.project.id}`).send({ targetCompletionOn: '2027-04-02' }).expect(200)).body as ProjectDetailResponse;
+      expect(p.project.targetCompletionOn).toBe('2027-04-02');
+      expect(p.events![0]).toMatchObject({ kind: 'updated', actor: { id: people.pm!.id }, details: { changes: { targetCompletionOn: { from: '2027-03-29', to: '2027-04-02' } } } });
+      const dateAudit = await db.sql<{ actor_email: string; details: { from: string; to: string } }>(`SELECT actor_email, details FROM audit_events WHERE action = 'project.target_date_changed'`);
+      expect(dateAudit).toEqual([expect.objectContaining({ actor_email: 'pm@velluto.test', details: expect.objectContaining({ from: '2027-03-29', to: '2027-04-02' }) })]);
       // The accepted estimate and the opportunity's value are unchanged.
       const acceptance = (await as('sales').get(`/api/estimates/${job.estimateId}/versions/1`).expect(200)).body as EstimateVersionDetail;
       expect(acceptance.acceptance!.totalCents).toBe(TOTAL);
@@ -610,7 +627,36 @@ describe.skipIf(!TEST_DATABASE_URL)('projects and operations (PostgreSQL)', () =
       expect(blocked.body.error).toMatch(/1 punch list item is still open\. 1 change order is still in draft or awaiting the customer\./);
       await as('pm').post(`/api/projects/${p.project.id}/change-orders/5/void`).send({ reason: 'Not needed' }).expect(200);
       const punch = p.tasks.find((t) => t.kind === 'punch')!;
-      await as('field').patch(`/api/projects/${p.project.id}/tasks/${punch.id}`).send({ status: 'done' }).expect(200);
+      // The crew works on it; closing it is the project manager's call.
+      await as('field').patch(`/api/projects/${p.project.id}/tasks/${punch.id}`).send({ status: 'in_progress' }).expect(200);
+      const closing = await as('field').patch(`/api/projects/${p.project.id}/tasks/${punch.id}`).send({ status: 'done' }).expect(403);
+      expect(closing.body.error).toMatch(/A project manager closes punch list items/);
+      await as('field').patch(`/api/projects/${p.project.id}/tasks/${punch.id}`).send({ status: 'cancelled' }).expect(403);
+
+      // Field crew submit what they find; the project manager approves or rejects it.
+      await as('field').post(`/api/projects/${p.project.id}/tasks`).send({ kind: 'task', title: 'Order more hinges' }).expect(403);
+      await as('field').post(`/api/projects/${p.project.id}/tasks`).send({ kind: 'punch', title: 'Gap', assigneeUserId: people.field!.id }).expect(422);
+      await as('field2').post(`/api/projects/${p.project.id}/tasks`).send({ kind: 'punch', title: 'Scratch on island end panel', location: 'Island' }).expect(200);
+      p = (await as('field').post(`/api/projects/${p.project.id}/tasks`).send({ kind: 'punch', title: 'Loose toe kick', location: 'Sink base' }).expect(200)).body as ProjectDetailResponse;
+      const scratch = p.tasks.find((t) => t.title === 'Scratch on island end panel')!;
+      const toeKick = p.tasks.find((t) => t.title === 'Loose toe kick')!;
+      expect(scratch).toMatchObject({ kind: 'punch', status: 'submitted', assignee: null, createdBy: { id: people.field2!.id } });
+      await as('field').patch(`/api/projects/${p.project.id}/tasks/${toeKick.id}`).send({ status: 'in_progress' }).expect(403);
+      await as('pm').patch(`/api/projects/${p.project.id}/tasks/${toeKick.id}`).send({ status: 'done' }).expect(409);
+      await as('field').post(`/api/projects/${p.project.id}/tasks/${toeKick.id}/review`).send({ decision: 'approve' }).expect(403);
+      const waiting = await as('pm').post(`/api/projects/${p.project.id}/complete`).send(signOff).expect(409);
+      expect(waiting.body.error).toMatch(/2 submitted punch items are awaiting approval\./);
+      await as('pm').post(`/api/projects/${p.project.id}/tasks/${scratch.id}/review`).send({ decision: 'reject' }).expect(422);
+      await as('pm').post(`/api/projects/${p.project.id}/tasks/${scratch.id}/review`).send({ decision: 'reject', reason: 'Existing mark, noted before installation' }).expect(200);
+      p = (await as('pm').post(`/api/projects/${p.project.id}/tasks/${toeKick.id}/review`).send({ decision: 'approve', assigneeUserId: people.field!.id }).expect(200)).body as ProjectDetailResponse;
+      expect(p.tasks.find((t) => t.id === toeKick.id)).toMatchObject({ status: 'open', assignee: { id: people.field!.id } });
+      expect(p.tasks.find((t) => t.id === scratch.id)).toMatchObject({ status: 'cancelled' });
+      expect(p.events!.slice(0, 2).map((e) => e.details)).toEqual([
+        expect.objectContaining({ approval: 'approved', title: 'Loose toe kick', submittedBy: 'Felix Field' }),
+        expect.objectContaining({ approval: 'rejected', reason: 'Existing mark, noted before installation', submittedBy: 'Fern Field' }),
+      ]);
+      await as('pm').post(`/api/projects/${p.project.id}/tasks/${toeKick.id}/review`).send({ decision: 'approve' }).expect(409);
+      for (const t of [punch.id, toeKick.id]) await as('pm').patch(`/api/projects/${p.project.id}/tasks/${t}`).send({ status: 'done' }).expect(200);
       await as('pm').post(`/api/projects/${p.project.id}/complete`).send({ signedBy: 'Ana Lopez', signedOn: '2099-01-01' }).expect(422);
       p = (await as('pm').post(`/api/projects/${p.project.id}/complete`).send({ ...signOff, note: 'Walkthrough done, all good' }).expect(200)).body as ProjectDetailResponse;
       expect(p.project).toMatchObject({ status: 'completed', completion: { signedBy: 'Ana Lopez', signedOn: signOff.signedOn, note: 'Walkthrough done, all good' } });

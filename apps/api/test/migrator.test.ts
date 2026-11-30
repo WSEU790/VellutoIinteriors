@@ -467,6 +467,39 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     await expect(pool.query(`UPDATE project_events SET kind = 'updated'`)).rejects.toThrow(/append-only/);
   });
 
+  it('upgrades a Milestone 7 database through 0008, letting only punch items await approval', async () => {
+    const pool = poolFor();
+    const m7 = await fixtures({});
+    for (const f of (await readdir(REPO_MIGRATIONS)).filter((f) => f.endsWith('.sql') && f < '0008')) {
+      await writeFile(path.join(m7, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m7);
+    const { rows: [u] } = await pool.query(`INSERT INTO users (email, full_name, role) VALUES ('pm@example.com', 'Pat', 'project_manager') RETURNING id`);
+    const { rows: [c] } = await pool.query(`INSERT INTO customers (name, email) VALUES ('Ana', 'ana@example.com') RETURNING id`);
+    const { rows: [o] } = await pool.query(`INSERT INTO opportunities (customer_id, title, stage_id, status, closed_at) VALUES ($1, 'K', (SELECT id FROM pipeline_stages LIMIT 1), 'won', now()) RETURNING id`, [c.id]);
+    const { rows: [e] } = await pool.query(`INSERT INTO estimates (opportunity_id, customer_id, title) VALUES ($1, $2, 'K') RETURNING id`, [o.id, c.id]);
+    const { rows: [v] } = await pool.query(`INSERT INTO estimate_versions (estimate_id, version, title) VALUES ($1, 1, 'K') RETURNING id`, [e.id]);
+    await pool.query(`UPDATE estimate_versions SET status = 'issued', issued_at = now(), valid_until = current_date, subtotal_cents = 100, discount_cents = 0, tax_cents = 0, total_cents = 100, snapshot = '{}' WHERE id = $1`, [v.id]);
+    await pool.query(`UPDATE estimate_versions SET status = 'accepted' WHERE id = $1`, [v.id]);
+    await pool.query(
+      `INSERT INTO estimate_acceptances (version_id, accepted_at, signer_name, method, selected_item_ids, subtotal_cents, discount_cents, tax_cents, total_cents, payments, recorded_by)
+       VALUES ($1, now(), 'Ana', 'email', '{}', 100, 0, 0, 100, '[]', $2)`,
+      [v.id, u.id],
+    );
+    const { rows: [p] } = await pool.query(
+      `INSERT INTO projects (customer_id, opportunity_id, estimate_id, estimate_version_id, title, original_contract_cents, original_tax_cents, original_revenue_cents)
+       VALUES ($1, $2, $3, $4, 'K', 100, 0, 100) RETURNING id`,
+      [c.id, o.id, e.id, v.id],
+    );
+    await pool.query(`INSERT INTO project_tasks (project_id, kind, title) VALUES ($1, 'punch', 'Door')`, [p.id]);
+    await expect(pool.query(`INSERT INTO project_tasks (project_id, kind, title, status) VALUES ($1, 'punch', 'Gap', 'submitted')`, [p.id])).rejects.toThrow(/status_check/);
+
+    await migrate(pool, REPO_MIGRATIONS);
+    expect((await pool.query(`SELECT title, status FROM project_tasks`)).rows).toEqual([{ title: 'Door', status: 'open' }]);
+    await pool.query(`INSERT INTO project_tasks (project_id, kind, title, status) VALUES ($1, 'punch', 'Gap', 'submitted')`, [p.id]);
+    await expect(pool.query(`INSERT INTO project_tasks (project_id, kind, title, status) VALUES ($1, 'task', 'Order', 'submitted')`, [p.id])).rejects.toThrow(/project_tasks_submitted_punch/);
+  });
+
   it('rolls back a failing migration completely and keeps earlier ones', async () => {
     const pool = poolFor();
     const dir = await fixtures({

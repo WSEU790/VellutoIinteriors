@@ -188,9 +188,18 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
       await db.sql(`UPDATE sessions SET last_seen_at = now() - interval '10 minutes', idle_expires_at = now() + interval '1 hour'`);
       await agent.get('/api/auth/session').expect(200);
       const [fresh] = await db.sql<{ recent: boolean; extended: boolean }>(
-        `SELECT bool_or(last_seen_at > now() - interval '1 minute') AS recent, bool_or(idle_expires_at > now() + interval '11 hours') AS extended FROM sessions`,
+        `SELECT bool_or(last_seen_at > now() - interval '1 minute') AS recent, bool_or(idle_expires_at > now() + interval '7 hours 59 minutes') AS extended FROM sessions`,
       );
       expect(fresh).toEqual({ recent: true, extended: true });
+    });
+
+    it('follow the company policy: 8 hours idle, 24 hours at most', async () => {
+      await db.sql('DELETE FROM sessions');
+      await signIn(OWNER.email, OWNER.password);
+      const [s] = await db.sql<{ idle: number; absolute: number }>(
+        `SELECT round(extract(epoch FROM idle_expires_at - created_at) / 60)::int AS idle, round(extract(epoch FROM absolute_expires_at - created_at) / 60)::int AS absolute FROM sessions`,
+      );
+      expect(s).toEqual({ idle: 8 * 60, absolute: 24 * 60 });
     });
 
     it('are purged by housekeeping once expired', async () => {

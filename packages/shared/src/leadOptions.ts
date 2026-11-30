@@ -11,6 +11,8 @@ export const RENOVATION_TYPES = [
   'Kitchen Lighting and Finishing',
   'Bathroom Renovations',
   'Custom Closets and Storage',
+  'Pantry Design and Organization',
+  'Laundry Room Design',
   'Complete Interior Renovations',
   'Other / Not sure yet',
 ] as const;

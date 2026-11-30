@@ -59,15 +59,33 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
 
 export const TASK_KINDS = ['task', 'punch'] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
-export const TASK_STATUSES = ['open', 'in_progress', 'done', 'cancelled'] as const;
+export const TASK_STATUSES = ['submitted', 'open', 'in_progress', 'done', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
-export const TASK_STATUS_LABELS: Record<TaskStatus, string> = { open: 'Open', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' };
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = { submitted: 'Awaiting approval', open: 'Open', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' };
+/** Statuses a project manager can set from the status control (submitted items are approved or rejected instead). */
+export const MANAGER_TASK_STATUSES: readonly TaskStatus[] = ['open', 'in_progress', 'done', 'cancelled'];
+/**
+ * What field crew may set on the work assigned to them. Project managers
+ * keep resolution authority over the punch list: crew can't close or
+ * cancel a punch item, or cancel a task.
+ */
+export const FIELD_TASK_STATUSES: Record<TaskKind, readonly TaskStatus[]> = { task: ['open', 'in_progress', 'done'], punch: ['open', 'in_progress'] };
 
 export const SCHEDULE_STATUSES = ['scheduled', 'done', 'cancelled'] as const;
 export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
 export const SCHEDULE_STATUS_LABELS: Record<ScheduleStatus, string> = { scheduled: 'Scheduled', done: 'Done', cancelled: 'Cancelled' };
 
-export const DEFAULT_MILESTONES = ['Kick-off & final measurements', 'Materials ordered', 'Materials delivered', 'Installation complete', 'Final walkthrough'] as const;
+export const DEFAULT_MILESTONES = [
+  'Initial consultation and measurements',
+  'Design and scope approval',
+  'Contract and deposit received',
+  'Materials ordered',
+  'Site preparation',
+  'Materials delivered',
+  'Installation in progress',
+  'Final walkthrough and punch list',
+  'Project completion and sign-off',
+] as const;
 
 export const VENDOR_KINDS = ['supplier', 'subcontractor', 'other'] as const;
 export type VendorKind = (typeof VENDOR_KINDS)[number];
@@ -475,11 +493,12 @@ export function formatSignedUsd(cents: number): string {
 // ---------------------------------------------------------------------------
 
 /** Reasons a project can't be completed yet, in plain language (empty when ready). */
-export function completionProblems(input: { openTasks: number; openPunchItems: number; pendingChangeOrders: number }): string[] {
+export function completionProblems(input: { openTasks: number; openPunchItems: number; pendingChangeOrders: number; submittedPunchItems?: number }): string[] {
   const problems: string[] = [];
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   if (input.openTasks) problems.push(`${plural(input.openTasks, 'task is', 'tasks are')} still open.`);
   if (input.openPunchItems) problems.push(`${plural(input.openPunchItems, 'punch list item is', 'punch list items are')} still open.`);
+  if (input.submittedPunchItems) problems.push(`${plural(input.submittedPunchItems, 'submitted punch item is', 'submitted punch items are')} awaiting approval.`);
   if (input.pendingChangeOrders) problems.push(`${plural(input.pendingChangeOrders, 'change order is', 'change orders are')} still in draft or awaiting the customer.`);
   return problems;
 }

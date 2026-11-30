@@ -142,6 +142,17 @@ export const taskUpdateSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
 
+/** A project manager's decision on a punch item submitted by field crew. */
+export const taskReviewSchema = z
+  .object({
+    decision: z.enum(['approve', 'reject'], { error: 'Approve or reject the item.' }),
+    reason: optionalText(500),
+    assigneeUserId: uuid.nullable().optional(),
+  })
+  .strict()
+  .refine((v) => v.decision === 'approve' || !!v.reason, { message: 'Say why the item is rejected.', path: ['reason'] });
+export type TaskReviewInput = z.infer<typeof taskReviewSchema>;
+
 const scheduleFields = {
   title: requiredText(140, 'Describe the visit.'),
   startsAt: instant,

@@ -20,6 +20,20 @@ Rules:
 
 ---
 
+## 0008_field_punch_items (after the Milestone 7 review, 2026-11-30)
+
+**What:**
+
+- `project_tasks.status` gains `submitted`: a punch item that field crew submitted and a project manager hasn't approved yet (constraint dropped and recreated).
+- New check `project_tasks_submitted_punch`: only punch items can be `submitted`.
+- `project_tasks_assignee_idx` is rebuilt to include submitted items.
+
+**Why:** business decision 4 ([DECISIONS.md](../docs/DECISIONS.md#projects)): field crew may submit punch-list items; project managers keep approval and resolution authority.
+
+**Impact:** a constraint change and one index rebuild on `project_tasks`, which is small. No existing data changes.
+
+---
+
 ## 0007_projects (Milestone 7, 2026-11-30)
 
 **What:**

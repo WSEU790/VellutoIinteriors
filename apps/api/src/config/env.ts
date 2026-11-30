@@ -20,8 +20,8 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().optional(),
   SITE_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).optional(),
 
-  SESSION_IDLE_HOURS: z.coerce.number().int().min(1).max(720).default(12),
-  SESSION_MAX_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  SESSION_IDLE_HOURS: z.coerce.number().int().min(1).max(720).default(8),
+  SESSION_MAX_DAYS: z.coerce.number().int().min(1).max(90).default(1),
 
   DATABASE_URL: z
     .string()

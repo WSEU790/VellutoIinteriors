@@ -78,7 +78,7 @@ export function PaymentStatusBadge({ status }: { status: PaymentItemStatus }) {
   return <span className={PAYMENT_BADGE[status]}>{PAYMENT_ITEM_STATUS_LABELS[status]}</span>;
 }
 
-const TASK_BADGE: Record<TaskStatus, string> = { open: 'badge-neutral', in_progress: 'badge-gold', done: 'badge-teal', cancelled: 'badge-neutral' };
+const TASK_BADGE: Record<TaskStatus, string> = { submitted: 'badge-danger', open: 'badge-neutral', in_progress: 'badge-gold', done: 'badge-teal', cancelled: 'badge-neutral' };
 
 export function TaskStatusBadge({ status }: { status: TaskStatus }) {
   return <span className={TASK_BADGE[status]}>{TASK_STATUS_LABELS[status]}</span>;
@@ -208,11 +208,22 @@ export function describeProjectEvent(e: ProjectEvent): TimelineItem {
     case 'member_removed':
       title = `${String(d.name ?? 'Someone')} removed from the team`;
       break;
+    case 'task_added':
+      title = d.submitted ? `Punch item submitted: ${String(d.title ?? '')}` : `${kind.label}: ${String(d.title ?? '')}`;
+      break;
+    case 'task_updated':
+      if (d.approval) {
+        title = `Punch item ${String(d.approval)}: ${String(d.title ?? '')}`;
+        if (d.submittedBy) lines.push(`Submitted by ${String(d.submittedBy)}`);
+        if (d.reason) lines.push(String(d.reason));
+        break;
+      }
+      title = `${kind.label}: ${String(d.title ?? '')}`;
+      lines.push(...changeLines(d.changes));
+      break;
     case 'milestone_added':
     case 'milestone_updated':
     case 'milestone_completed':
-    case 'task_added':
-    case 'task_updated':
     case 'schedule_added':
     case 'schedule_updated':
       title = `${kind.label}: ${String(d.title ?? '')}`;

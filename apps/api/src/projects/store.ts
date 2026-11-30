@@ -285,7 +285,7 @@ export async function listProjects(
             p.project_manager_user_id AS pm_id, pm.full_name AS pm_name,
             ${day('p.start_on')} AS start_on, ${day('p.target_completion_on')} AS target_completion_on,
             (SELECT count(*)::int FROM project_tasks t WHERE t.project_id = p.id AND t.kind = 'task' AND t.status IN ('open', 'in_progress')) AS open_tasks,
-            (SELECT count(*)::int FROM project_tasks t WHERE t.project_id = p.id AND t.kind = 'punch' AND t.status IN ('open', 'in_progress')) AS open_punch,
+            (SELECT count(*)::int FROM project_tasks t WHERE t.project_id = p.id AND t.kind = 'punch' AND t.status IN ('submitted', 'open', 'in_progress')) AS open_punch,
             (SELECT min(s.starts_at) FROM project_schedule_entries s WHERE s.project_id = p.id AND s.status = 'scheduled' AND s.ends_at > now()) AS next_visit,
             p.original_contract_cents + cos.approved AS revised, pays.paid,
             p.created_at, p.updated_at, count(*) OVER()::int AS full_count
@@ -382,7 +382,7 @@ export async function deleteMember(db: Queryable, projectId: string, userId: str
 /** Open tasks and upcoming visits that still name this person. */
 export async function memberCommitments(db: Queryable, projectId: string, userId: string): Promise<{ tasks: number; visits: number }> {
   const { rows } = await db.query<{ tasks: number; visits: number }>(
-    `SELECT (SELECT count(*)::int FROM project_tasks WHERE project_id = $1 AND assignee_user_id = $2 AND status IN ('open', 'in_progress')) AS tasks,
+    `SELECT (SELECT count(*)::int FROM project_tasks WHERE project_id = $1 AND assignee_user_id = $2 AND status IN ('submitted', 'open', 'in_progress')) AS tasks,
             (SELECT count(*)::int FROM project_schedule_entries s JOIN project_schedule_assignees a ON a.entry_id = s.id
               WHERE s.project_id = $1 AND a.user_id = $2 AND s.status = 'scheduled' AND s.ends_at > now()) AS visits`,
     [projectId, userId],
@@ -601,7 +601,7 @@ const toTask = (r: TaskRow): ProjectTask => ({
 export async function listTasks(db: Queryable, projectId: string): Promise<ProjectTask[]> {
   const { rows } = await db.query<TaskRow>(
     `${SELECT_TASK} WHERE t.project_id = $1
-      ORDER BY t.kind, array_position(ARRAY['in_progress', 'open', 'done', 'cancelled'], t.status), t.due_on NULLS LAST, t.created_at`,
+      ORDER BY t.kind, array_position(ARRAY['submitted', 'in_progress', 'open', 'done', 'cancelled'], t.status), t.due_on NULLS LAST, t.created_at`,
     [projectId],
   );
   return rows.map(toTask);
@@ -616,12 +616,12 @@ export async function findTask(db: Queryable, projectId: string, id: string): Pr
 export async function insertTask(
   db: Queryable,
   projectId: string,
-  t: { kind: TaskKind; title: string; description: string | null; location: string | null; assigneeUserId: string | null; milestoneId: string | null; dueOn: string | null; createdBy: string },
+  t: { kind: TaskKind; status?: TaskStatus; title: string; description: string | null; location: string | null; assigneeUserId: string | null; milestoneId: string | null; dueOn: string | null; createdBy: string },
 ): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO project_tasks (project_id, kind, title, description, location, assignee_user_id, milestone_id, due_on, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [projectId, t.kind, t.title, t.description, t.location, t.assigneeUserId, t.milestoneId, t.dueOn, t.createdBy],
+    `INSERT INTO project_tasks (project_id, kind, status, title, description, location, assignee_user_id, milestone_id, due_on, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [projectId, t.kind, t.status ?? 'open', t.title, t.description, t.location, t.assigneeUserId, t.milestoneId, t.dueOn, t.createdBy],
   );
   return rows[0]!.id;
 }
@@ -643,14 +643,15 @@ export async function updateTask(db: Queryable, id: string, fields: Partial<Reco
   await db.query(`UPDATE project_tasks SET ${[...sets, 'updated_at = now()'].join(', ')} WHERE id = $1`, params);
 }
 
-export async function openWork(db: Queryable, projectId: string): Promise<{ tasks: number; punch: number; pendingChangeOrders: number }> {
-  const { rows } = await db.query<{ tasks: number; punch: number; pending: number }>(
+export async function openWork(db: Queryable, projectId: string): Promise<{ tasks: number; punch: number; submitted: number; pendingChangeOrders: number }> {
+  const { rows } = await db.query<{ tasks: number; punch: number; submitted: number; pending: number }>(
     `SELECT (SELECT count(*)::int FROM project_tasks WHERE project_id = $1 AND kind = 'task' AND status IN ('open', 'in_progress')) AS tasks,
             (SELECT count(*)::int FROM project_tasks WHERE project_id = $1 AND kind = 'punch' AND status IN ('open', 'in_progress')) AS punch,
+            (SELECT count(*)::int FROM project_tasks WHERE project_id = $1 AND kind = 'punch' AND status = 'submitted') AS submitted,
             (SELECT count(*)::int FROM change_orders WHERE project_id = $1 AND status IN ('draft', 'sent')) AS pending`,
     [projectId],
   );
-  return { tasks: rows[0]!.tasks, punch: rows[0]!.punch, pendingChangeOrders: rows[0]!.pending };
+  return { tasks: rows[0]!.tasks, punch: rows[0]!.punch, submitted: rows[0]!.submitted, pendingChangeOrders: rows[0]!.pending };
 }
 
 // ---------------------------------------------------------------------------

@@ -5,8 +5,9 @@ import {
   MATERIAL_STATUS_LABELS,
   MATERIAL_STATUSES,
   SCHEDULE_STATUS_LABELS,
+  FIELD_TASK_STATUSES,
+  MANAGER_TASK_STATUSES,
   TASK_STATUS_LABELS,
-  TASK_STATUSES,
   formatSignedUsd,
   type AssignablePerson,
   type Material,
@@ -21,6 +22,7 @@ import { apiPatch, apiPost } from '../../lib/api';
 import { centsToInput, fromDateTimeInput, parseMoney } from '../../lib/format';
 import { Card } from '../../components/record';
 import { MaterialStatusBadge, Money, TaskStatusBadge, day, useAction } from '../../components/projects';
+import { ReasonDialog } from '../../components/ReasonDialog';
 import { Alert, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
 
 export type Act = (fn: () => Promise<ProjectDetailResponse>, success: string) => Promise<void>;
@@ -96,17 +98,54 @@ export function ScopeTab({ data }: TabProps) {
 // ---------------------------------------------------------------------------
 
 /** Status control for a task: managers, and crew on their own tasks. */
-export function TaskRow({ task, data, quick, me, open, people }: TabProps & { task: ProjectTask }) {
-  const canChange = open && (data.access.write || task.assignee?.id === me);
+export function TaskRow({ task, data, act, quick, me, open, people }: TabProps & { task: ProjectTask }) {
+  // Managers set any status; crew only what FIELD_TASK_STATUSES allows on their own work.
+  const allowed = data.access.write ? MANAGER_TASK_STATUSES : task.assignee?.id === me ? FIELD_TASK_STATUSES[task.kind] : [];
+  const submitted = task.status === 'submitted';
+  const canChange = open && !submitted && allowed.includes(task.status);
   const [editing, setEditing] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [assignee, setAssignee] = useState('');
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0 flex-1">
         <p className={task.status === 'done' || task.status === 'cancelled' ? 'text-ivory-muted line-through decoration-white/20' : 'text-ivory'}>{task.title}</p>
         <p className="text-xs text-ivory-dim">
-          {[task.location, task.assignee ? task.assignee.fullName : 'Unassigned', task.dueOn ? `due ${day(task.dueOn)}` : null, task.completedBy ? `done by ${task.completedBy.fullName}` : null].filter(Boolean).join(' · ')}
+          {[
+            task.location,
+            submitted ? `submitted by ${task.createdBy?.fullName ?? 'field crew'}` : task.assignee ? task.assignee.fullName : 'Unassigned',
+            task.dueOn ? `due ${day(task.dueOn)}` : null,
+            task.completedBy ? `done by ${task.completedBy.fullName}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
         {task.description && <p className="text-xs text-ivory-muted">{task.description}</p>}
+        {submitted && data.access.write && open && (
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <SelectField label="Assign to" value={assignee} onChange={setAssignee} options={[{ value: '', label: 'Unassigned' }, ...people.map((p) => ({ value: p.id, label: p.fullName }))]} />
+            <button
+              type="button"
+              className="btn-primary px-3 py-2 text-sm"
+              onClick={() => void quick(() => apiPost(path(data, `/tasks/${task.id}/review`), { decision: 'approve', assigneeUserId: assignee || null }), `"${task.title}" approved for the punch list.`)}
+            >
+              <Check className="h-4 w-4" aria-hidden="true" />
+              Approve
+            </button>
+            <button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => setRejecting(true)}>
+              Reject
+            </button>
+          </div>
+        )}
+        {rejecting && (
+          <ReasonDialog
+            title={`Reject "${task.title}"`}
+            label="Why isn't it on the punch list?"
+            action="Reject item"
+            onClose={() => setRejecting(false)}
+            onSubmit={(reason) => act(() => apiPost(path(data, `/tasks/${task.id}/review`), { decision: 'reject', reason }), `"${task.title}" rejected.`).then(() => setRejecting(false))}
+          />
+        )}
         {editing && data.access.write && (
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <SelectField
@@ -127,7 +166,7 @@ export function TaskRow({ task, data, quick, me, open, people }: TabProps & { ta
               value={task.status}
               onChange={(e) => void quick(() => apiPatch(path(data, `/tasks/${task.id}`), { status: e.target.value as TaskStatus }), `"${task.title}" is ${TASK_STATUS_LABELS[e.target.value as TaskStatus].toLowerCase()}.`)}
             >
-              {TASK_STATUSES.map((s) => (
+              {allowed.map((s) => (
                 <option key={s} value={s}>
                   {TASK_STATUS_LABELS[s]}
                 </option>
@@ -137,13 +176,41 @@ export function TaskRow({ task, data, quick, me, open, people }: TabProps & { ta
         ) : (
           <TaskStatusBadge status={task.status} />
         )}
-        {data.access.write && open && (
+        {data.access.write && open && !submitted && (
           <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
             {editing ? 'Close' : 'Assign'}
           </button>
         )}
       </div>
     </li>
+  );
+}
+
+/** Field crew: submit a punch item for the project manager's approval. */
+export function SubmitPunchForm({ data, act }: Pick<TabProps, 'data' | 'act'>) {
+  const [form, setForm] = useState({ title: '', location: '', description: '' });
+  const action = useAction();
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const ok = await action.run(() =>
+      act(() => apiPost(path(data, '/tasks'), { kind: 'punch', title: form.title, location: form.location || null, description: form.description || null }), 'Punch item submitted. The project manager will review it.'),
+    );
+    if (ok) setForm({ title: '', location: '', description: '' });
+  };
+  return (
+    <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-3 border-t border-white/[0.07] pt-4" aria-label="Submit a punch item">
+      {action.error && <Alert tone="error">{action.error.message}</Alert>}
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+        <Field label="What needs attention" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} maxLength={200} />
+        <Field label="Location" placeholder="Pantry door" value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} maxLength={120} />
+      </div>
+      <Field label="Details (optional)" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} maxLength={2000} />
+      <button type="submit" className="btn-primary" disabled={action.busy || !form.title.trim()}>
+        {action.busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+        Submit for approval
+      </button>
+      <p className="text-xs text-ivory-dim">The project manager approves it onto the punch list and decides when it is resolved.</p>
+    </form>
   );
 }
 

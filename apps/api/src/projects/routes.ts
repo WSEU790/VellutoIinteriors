@@ -26,6 +26,7 @@ import {
   scheduleCreateSchema,
   scheduleUpdateSchema,
   taskCreateSchema,
+  taskReviewSchema,
   taskUpdateSchema,
   updateSchema,
   vendorCreateSchema,
@@ -184,7 +185,7 @@ export function projectsRouter(projects: ProjectService) {
   );
   router.post(
     '/:id/tasks',
-    writer,
+    requireAnyPermission('projects:write', 'projects:field'),
     handle(async (req, res) => {
       res.json(await projects.addTask(req.auth!, req.params.id!, parse(taskCreateSchema, req.body), meta(req)));
     }),
@@ -194,6 +195,13 @@ export function projectsRouter(projects: ProjectService) {
     requireAnyPermission('projects:write', 'projects:field'),
     handle(async (req, res) => {
       res.json(await projects.updateTask(req.auth!, req.params.id!, req.params.taskId!, parse(taskUpdateSchema, req.body), meta(req)));
+    }),
+  );
+  router.post(
+    '/:id/tasks/:taskId/review',
+    writer,
+    handle(async (req, res) => {
+      res.json(await projects.reviewTask(req.auth!, req.params.id!, req.params.taskId!, parse(taskReviewSchema, req.body), meta(req)));
     }),
   );
   router.post(

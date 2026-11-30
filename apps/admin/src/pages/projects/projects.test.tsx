@@ -171,7 +171,7 @@ describe('project page', () => {
       routes('field', d, {
         [`PATCH /api/projects/${PID}/tasks/t-me`]: (body, url) => {
           patched = { url, body };
-          return jsonResponse({ ...d, tasks: d.tasks.map((t) => (t.id === 't-me' ? { ...t, status: 'done' as const } : t)) });
+          return jsonResponse({ ...d, tasks: d.tasks.map((t) => (t.id === 't-me' ? { ...t, status: 'in_progress' as const } : t)) });
         },
       }),
     );
@@ -180,12 +180,60 @@ describe('project page', () => {
     for (const tab of ['Change orders', 'Payments', 'Costs & profit', 'History']) expect(within(nav).queryByRole('button', { name: tab })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Contract' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Status of Adjust hinges')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Status of Touch up pantry door'), { target: { value: 'done' } });
-    await waitFor(() => expect(patched?.body).toEqual({ status: 'done' }));
-    expect(await screen.findByText('"Touch up pantry door" is done.')).toBeInTheDocument();
+    // Closing a punch item is the project manager's call: crew can only work on it.
+    const status = screen.getByLabelText('Status of Touch up pantry door');
+    expect([...status.querySelectorAll('option')].map((o) => o.value)).toEqual(['open', 'in_progress']);
+    fireEvent.change(status, { target: { value: 'in_progress' } });
+    await waitFor(() => expect(patched?.body).toEqual({ status: 'in_progress' }));
+    expect(await screen.findByText('"Touch up pantry door" is in progress.')).toBeInTheDocument();
     fireEvent.click(within(nav).getByRole('button', { name: 'Scope' }));
     expect(await screen.findByText('Walnut cabinetry, 14 boxes')).toBeInTheDocument();
     expect(screen.queryByText('$30,000.00')).not.toBeInTheDocument();
+  });
+
+  it('lets crew submit punch items, which the project manager approves onto the punch list', async () => {
+    let submitted: unknown;
+    const d = detail('field');
+    mockApi(
+      routes('field', d, {
+        [`POST /api/projects/${PID}/tasks`]: (body) => {
+          submitted = body;
+          return jsonResponse(d);
+        },
+      }),
+    );
+    const { unmount } = renderApp(`/projects/${PID}?tab=punch`);
+    const form = await screen.findByRole('form', { name: 'Submit a punch item' });
+    fireEvent.change(within(form).getByLabelText('What needs attention'), { target: { value: 'Loose toe kick' } });
+    fireEvent.change(within(form).getByLabelText('Location'), { target: { value: 'Sink base' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Submit for approval' }));
+    await waitFor(() => expect(submitted).toEqual({ kind: 'punch', title: 'Loose toe kick', location: 'Sink base', description: null }));
+    expect(await screen.findByText('Punch item submitted. The project manager will review it.')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'New punch item' })).not.toBeInTheDocument();
+    unmount();
+
+    // The project manager sees it waiting, and approves it with an assignee.
+    let reviewed: unknown;
+    const waiting = detail('project_manager', {
+      tasks: [{ ...d.tasks[0]!, id: 't-sub', title: 'Loose toe kick', status: 'submitted', assignee: null, createdBy: { id: FELIX, fullName: 'Felix Field' } }],
+    });
+    mockApi(
+      routes('project_manager', waiting, {
+        [`POST /api/projects/${PID}/tasks/t-sub/review`]: (body) => {
+          reviewed = body;
+          return jsonResponse({ ...waiting, tasks: [{ ...waiting.tasks[0]!, status: 'open' as const, assignee: { id: FELIX, fullName: 'Felix Field' } }] });
+        },
+      }),
+    );
+    renderApp(`/projects/${PID}?tab=punch`);
+    const item = (await screen.findByText('Loose toe kick')).closest('li')!;
+    expect(within(item).getByText(/submitted by Felix Field/)).toBeInTheDocument();
+    expect(within(item).queryByLabelText('Status of Loose toe kick')).not.toBeInTheDocument();
+    await waitFor(() => expect(within(item).getByRole('option', { name: 'Felix Field' })).toBeInTheDocument());
+    fireEvent.change(within(item).getByLabelText('Assign to'), { target: { value: FELIX } });
+    fireEvent.click(within(item).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(reviewed).toEqual({ decision: 'approve', assigneeUserId: FELIX }));
+    expect(await screen.findByText('"Loose toe kick" approved for the punch list.')).toBeInTheDocument();
   });
 
   it('blocks completion until the punch list is clear, then records the sign-off', async () => {

@@ -31,7 +31,7 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { ProjectStatusBadge, describeProjectEvent, day, useAction } from '../../components/projects';
 import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
 import { ChangeOrdersTab, CostsTab, PaymentsTab, ReconciliationPanel } from './ProjectMoney';
-import { MaterialsTab, NewTaskForm, ScopeTab, TaskRow, WorkTab, type Act, type TabProps } from './ProjectWork';
+import { MaterialsTab, NewTaskForm, ScopeTab, SubmitPunchForm, TaskRow, WorkTab, type Act, type TabProps } from './ProjectWork';
 
 type Tab = 'overview' | 'scope' | 'work' | 'materials' | 'change-orders' | 'payments' | 'costs' | 'punch' | 'updates' | 'history';
 const TAB_LABELS: Record<Tab, string> = {
@@ -183,8 +183,8 @@ export default function ProjectPage() {
                 className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${t === tab ? 'border-gold text-gold-light' : 'border-transparent text-ivory-muted hover:text-ivory'}`}
               >
                 {TAB_LABELS[t]}
-                {t === 'punch' && data.tasks.some((x) => x.kind === 'punch' && (x.status === 'open' || x.status === 'in_progress')) && (
-                  <span className="ml-1.5 text-xs text-gold">{data.tasks.filter((x) => x.kind === 'punch' && (x.status === 'open' || x.status === 'in_progress')).length}</span>
+                {t === 'punch' && data.tasks.some((x) => x.kind === 'punch' && ['submitted', 'open', 'in_progress'].includes(x.status)) && (
+                  <span className="ml-1.5 text-xs text-gold">{data.tasks.filter((x) => x.kind === 'punch' && ['submitted', 'open', 'in_progress'].includes(x.status)).length}</span>
                 )}
               </button>
             </li>
@@ -426,6 +426,7 @@ function PunchAndCompletion(props: TabProps) {
           ))}
         </ul>
         {data.access.write && open && <NewTaskForm {...props} kind="punch" />}
+        {data.access.fieldOnly && open && <SubmitPunchForm data={data} act={props.act} />}
       </Card>
       <Card title="Completion">
         {p.completion ? (

@@ -62,8 +62,8 @@ Milestone 6 set the opportunity's value to the *latest* accepted estimate. That 
 | **Change order** | `CO-1`, `CO-2`… per project, with a title and reason, signed lines (credits allowed), tax, and schedule impact in days. *Draft → sent* (frozen) *→ approved* (signer, method, time) *or rejected* (reason); a draft or sent change order can be voided. Approval adds its scope and a payment schedule item, raising the revised contract. It can be printed as a PDF for signature. |
 | **Payment schedule item** | Copied from the acceptance's frozen payment amounts (deposit, progress, final), plus one item for each approved change order. An item can be linked to a milestone: completing the milestone makes the payment due. Amounts never change after creation. |
 | **Payment** | Money received: date, amount, method (check, ACH, card, cash, wire, other), reference, and the schedule item it pays. It can be voided with a reason, never edited. |
-| **Milestone** | A phase checkpoint with a due date, completed on record. Five are created by default: *Kick-off & final measurements*, *Materials ordered*, *Materials delivered*, *Installation complete*, *Final walkthrough*. |
-| **Task / punch item** | Work items with an assignee, due date and status: *open, in progress, done, cancelled*. Punch items also have a location ("Pantry door") and are what remain at the end. |
+| **Milestone** | A phase checkpoint with a due date, completed on record. Nine are created by default ([decision 3](DECISIONS.md#projects)): *Initial consultation and measurements*, *Design and scope approval*, *Contract and deposit received*, *Materials ordered*, *Site preparation*, *Materials delivered*, *Installation in progress*, *Final walkthrough and punch list*, *Project completion and sign-off*. Projects created before this change keep the five they started with. |
+| **Task / punch item** | Work items with an assignee, due date and status: *open, in progress, done, cancelled*. Punch items also have a location ("Pantry door") and are what remain at the end. A punch item submitted by field crew starts as *awaiting approval* until a project manager approves or rejects it. |
 | **Schedule entry** | An installation visit or site appointment with start and end time and assigned crew. Overlapping bookings for a person are refused unless confirmed. |
 | **Team member** | A user assigned to the project, with a role such as project manager, lead installer, installer or designer. |
 | **Material** | A procurement item: description, quantity, vendor, PO number, status (*to order → ordered → received → installed*, or *cancelled*), dates and expected cost. Material lines of the scope are added automatically. |
@@ -75,14 +75,15 @@ Milestone 6 set the opportunity's value to the *latest* accepted estimate. That 
 ### Completion workflow
 
 1. When installation is substantially done, the project moves to **punch list**.
-2. The remaining items are recorded as punch items, and the crew closes them.
-3. **Complete** requires:
-   - every task and punch item done or cancelled;
+2. The remaining items are recorded as punch items. Project managers add them; field crew submit what they find, and a project manager approves each one onto the punch list (assigning it) or rejects it with a reason ([decision 4](DECISIONS.md#projects)).
+3. The crew works the items and marks them *in progress*; a project manager closes them (*done* or *cancelled*). Project managers keep resolution authority over the punch list.
+4. **Complete** requires:
+   - every task and punch item done or cancelled, and no submitted item awaiting approval;
    - no change order still in draft or awaiting the customer;
    - the customer's walkthrough sign-off (name and date).
 
    An outstanding balance doesn't block completion but is shown and recorded.
-4. An owner or administrator can **reopen** a completed project, with a reason.
+5. An owner or administrator can **reopen** a completed project, with a reason.
 
 ## Permissions
 
@@ -90,7 +91,7 @@ Milestone 6 set the opportunity's value to the *latest* accepted estimate. That 
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | `projects:read`: see all projects (scope, schedule, progress, change orders, payment status) | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | `projects:write`: create from estimates, plan, schedule, assign, procure, change orders, punch list, completion | ✓ | ✓ | | ✓ | | |
-| `projects:field`: only the projects they are assigned to. They can see scope, schedule, tasks and punch list, but no prices or money. They can update their tasks and punch items and post progress updates. | ✓ | ✓ | | | ✓ | |
+| `projects:field`: only the projects they are assigned to. They can see scope, schedule, tasks and punch list, but no prices or money. They can move their tasks along (open, in progress, done) and their punch items (open, in progress), submit punch items for approval and post progress updates. | ✓ | ✓ | | | ✓ | |
 | `projects:financials`: budgets, costs and profitability; record costs | ✓ | ✓ | | ✓ | | ✓ |
 | `payments:write`: record and void customer payments | ✓ | ✓ | | | | ✓ |
 | `projects:manage`: authorize a second project from an estimate, cancel, reopen | ✓ | ✓ | | | | |
@@ -171,12 +172,13 @@ Estimate and opportunity responses gain their projects.
 - **Credits** (negative change orders) reduce the balance: they come off the final payment first, then the latest charges. A change order billed on approval keeps its own charge.
 - **When a payment is due:** on its due date if one is set; otherwise when its linked milestone is complete; otherwise the deposit at once, progress payments once dated or linked, and the final payment (and change orders billed with it) when the project is completed. Payments not linked to an item count against the earliest open items.
 - **Overpayment:** recording more than the outstanding balance needs a confirmation.
-- **Approving a change order** moves the target completion date by its schedule impact, when a target date is set. Material lines with a positive price become procurement items.
+- **Approving a change order** moves the target completion date by its schedule impact, when a target date is set. Material lines with a positive price become procurement items. A project manager can override the date afterwards; each target-date change is recorded in the trail and in the audit log (`project.target_date_changed`, [decision 2](DECISIONS.md#projects)).
+- **Change-order terms** printed for signature must be reviewed by a Florida attorney before production use ([decision 5](DECISIONS.md#projects)).
 - **Cancelling a project** voids its draft and sent change orders. Payments and costs stay on record and can still be recorded.
 - **Reopening:** a completed project returns to the punch list; the earlier sign-off stays in its trail. A cancelled one returns to planning.
 - **Completed or cancelled projects** are locked for work (tasks, visits, materials, change orders). Payments and costs can still be recorded, and progress updates posted on a completed project.
 - **Assigning work** (a task, a visit) to someone who isn't on the project adds them to the team.
-- **Field crew** update the status of tasks and punch items assigned to them and post updates. They don't create tasks.
+- **Field crew** update the status of their own work (tasks up to *done*, punch items up to *in progress*), submit punch items for approval and post updates. They don't create tasks, assign work or close punch items.
 - **Project numbers** can have gaps: a refused insert still uses up a number.
 - **Issuing** a new estimate on an opportunity that already has an accepted estimate leaves the opportunity's value alone.
 

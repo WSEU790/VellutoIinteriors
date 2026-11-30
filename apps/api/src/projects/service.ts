@@ -9,6 +9,8 @@ import {
   CHANGE_ORDER_BILLING_LABELS,
   COST_CATEGORY_LABELS,
   DEFAULT_MILESTONES,
+  FIELD_TASK_STATUSES,
+  TASK_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
   ROLES,
   calculateChangeOrder,
@@ -65,6 +67,7 @@ import type {
   ScheduleCreateInput,
   ScheduleUpdateInput,
   TaskCreateInput,
+  TaskReviewInput,
   TaskUpdateInput,
   UpdateInput,
   VendorCreateInput,
@@ -289,7 +292,7 @@ export class ProjectService {
       tasks,
       schedule,
       updates,
-      completionProblems: completionProblems({ openTasks: work.tasks, openPunchItems: work.punch, pendingChangeOrders: work.pendingChangeOrders }),
+      completionProblems: completionProblems({ openTasks: work.tasks, openPunchItems: work.punch, submittedPunchItems: work.submitted, pendingChangeOrders: work.pendingChangeOrders }),
     };
     if (access.fieldOnly) {
       return {
@@ -539,6 +542,9 @@ export class ProjectService {
       if (!Object.keys(fields).length) return;
       await updateProject(db, id, fields);
       await this.event(db, row, 'updated', auth, meta, { changes });
+      // Dates are commitments to the customer: changing the target date (including
+      // overriding one moved by a change order) is also kept in the audit log.
+      if (changes.targetCompletionOn) await this.audit(db, auth, meta, 'project.target_date_changed', row, changes.targetCompletionOn);
     });
     return this.reload(auth, id);
   }
@@ -568,7 +574,7 @@ export class ProjectService {
         throw new HttpError(409, `A project is completed from in progress or the punch list. This one is ${PROJECT_STATUS_LABELS[row.status].toLowerCase()}.`);
       }
       const work = await openWork(db, id);
-      const problems = completionProblems({ openTasks: work.tasks, openPunchItems: work.punch, pendingChangeOrders: work.pendingChangeOrders });
+      const problems = completionProblems({ openTasks: work.tasks, openPunchItems: work.punch, submittedPunchItems: work.submitted, pendingChangeOrders: work.pendingChangeOrders });
       if (problems.length) throw new HttpError(409, `Not ready to complete: ${problems.join(' ')}`, { problems: problems.join('\n') });
       if (input.signedOn > (await this.today(db))) throw invalid({ signedOn: "The sign-off date can't be in the future." });
       const outstanding = await this.outstanding(db, row);
@@ -720,6 +726,25 @@ export class ProjectService {
     await withTransaction(this.pool, async (db) => {
       const row = await this.lock(db, auth, id);
       this.assertOpen(row);
+      if (!can(auth, 'projects:write')) {
+        // Field crew submit punch items on their projects; a project manager approves them.
+        if (input.kind !== 'punch') throw new HttpError(403, 'You can submit punch list items. A project manager adds tasks.');
+        if (input.assigneeUserId || input.milestoneId || input.dueOn) throw invalid({ title: 'Describe the item and where it is; the project manager assigns it.' });
+        const taskId = await insertTask(db, id, {
+          kind: 'punch',
+          status: 'submitted',
+          title: input.title,
+          description: input.description ?? null,
+          location: input.location ?? null,
+          assigneeUserId: null,
+          milestoneId: null,
+          dueOn: null,
+          createdBy: auth.user.id,
+        });
+        await this.event(db, row, 'task_added', auth, meta, { taskId, kind: 'punch', title: input.title, submitted: true });
+        await touchProject(db, id);
+        return;
+      }
       await this.checkTaskLinks(db, row, input, auth, meta);
       const taskId = await insertTask(db, id, {
         kind: input.kind,
@@ -749,10 +774,20 @@ export class ProjectService {
       this.assertOpen(row);
       const task = await findTask(db, id, taskId);
       if (!task) throw new HttpError(404, 'Task not found.');
+      if (patch.status === 'submitted') throw invalid({ status: 'Only field crew submit punch items.' });
       if (!can(auth, 'projects:write')) {
         const onlyStatus = Object.keys(patch).every((k) => k === 'status');
         if (!onlyStatus || task.assignee?.id !== auth.user.id) throw new HttpError(403, 'You can update the status of tasks assigned to you.');
+        if (patch.status && !FIELD_TASK_STATUSES[task.kind].includes(patch.status)) {
+          throw new HttpError(
+            403,
+            task.kind === 'punch'
+              ? 'A project manager closes punch list items. Mark it in progress and post an update when it is fixed.'
+              : `A project manager marks tasks ${TASK_STATUS_LABELS[patch.status].toLowerCase()}.`,
+          );
+        }
       }
+      if (task.status === 'submitted' && patch.status !== undefined) throw new HttpError(409, 'Approve or reject this submitted item first.');
       await this.checkTaskLinks(db, row, patch, auth, meta);
       const current: Record<string, unknown> = {
         title: task.title,
@@ -774,6 +809,34 @@ export class ProjectService {
       const completedBy = fields.status === undefined ? undefined : fields.status === 'done' ? auth.user.id : null;
       await updateTask(db, taskId, fields, completedBy);
       await this.event(db, row, 'task_updated', auth, meta, { taskId, kind: task.kind, title: task.title, changes });
+      await touchProject(db, id);
+    });
+    return this.reload(auth, id);
+  }
+
+  /** A project manager approves a submitted punch item (optionally assigning it) or rejects it with a reason. */
+  async reviewTask(auth: AuthContext, id: string, taskId: string, input: TaskReviewInput, meta: RequestMeta): Promise<ProjectDetailResponse> {
+    await withTransaction(this.pool, async (db) => {
+      const row = await this.lock(db, auth, id);
+      this.assertOpen(row);
+      const task = await findTask(db, id, taskId);
+      if (!task) throw new HttpError(404, 'Task not found.');
+      if (task.status !== 'submitted') throw new HttpError(409, 'This item is not awaiting approval.');
+      if (input.decision === 'approve') {
+        await this.checkTaskLinks(db, row, { assigneeUserId: input.assigneeUserId ?? null }, auth, meta);
+        await updateTask(db, taskId, { status: 'open', ...(input.assigneeUserId ? { assigneeUserId: input.assigneeUserId } : {}) });
+      } else {
+        await updateTask(db, taskId, { status: 'cancelled' });
+      }
+      await this.event(db, row, 'task_updated', auth, meta, {
+        taskId,
+        kind: task.kind,
+        title: task.title,
+        approval: input.decision === 'approve' ? 'approved' : 'rejected',
+        submittedBy: task.createdBy?.fullName ?? null,
+        ...(input.reason ? { reason: input.reason } : {}),
+        changes: { status: { from: 'submitted', to: input.decision === 'approve' ? 'open' : 'cancelled' } },
+      });
       await touchProject(db, id);
     });
     return this.reload(auth, id);
