@@ -16,7 +16,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 10 | **Files and documents**: uploads per customer and project, photo galleries, contracts, access control | 10 File and Document Management | Planned |
 | 11 | **Communication**: logged calls and notes, email over the business's own SMTP, templates, communication history | 9 Customer Communication | Planned |
 | 12 | **Dashboard and analytics**: KPIs, revenue and pipeline reports, lead-source ROI, project profitability | 1 Dashboard · 12 Business Analytics | Planned |
-| 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
+| 13 | **Settings and hardening**: business settings, maintenance-programme support, audited customer merging and lead reassignment, two-step sign-in for owners and administrators, encrypted off-site backups, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
 
@@ -182,16 +182,16 @@ Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
 
 ### Open decisions before go-live
 
-- **Brand naming.** The platform uses *Velluto Interiors* and *Velluto Growth Engine*. Confirm whether "Designs By Julio" (DBJ) should appear anywhere, for example as a legal or trading name.
-- **Service list.** The website form still lacks pantry and laundry installations and property maintenance programmes. Staff-entered leads can name any service already. Adding them to the website changes public content, so it awaits your go-ahead.
-- **Privacy requests.** Leads are archived, never deleted. Decide whether owners need a "delete permanently" action (with the photos) for removal requests.
-- **Off-site backups.** Choose where nightly backups are copied (a second VPS, a NAS or an object store). See [DEPLOYMENT.md](DEPLOYMENT.md#backups).
-- **Session lengths.** Sessions end after 12 idle hours and 7 days at most (configurable). Confirm these suit staff who work from phones on site.
-- **Role responsibilities.** Each role's access to the business modules is settled as each module is built. Confirm who should be an owner and who an administrator.
+Decisions already made are recorded in [DECISIONS.md](DECISIONS.md): brand naming (Velluto Interiors only), pantry and laundry on the website form, soft deletion of leads, session lengths, separate owner and administrator accounts, stronger sign-in for privileged accounts and encrypted off-site backups. Still open:
+
+- **Off-site backup target.** The design is settled ([DEPLOYMENT.md](DEPLOYMENT.md#encrypted-off-site-backups-design)); choose where the encrypted copies go (a second VPS, a NAS or an S3-compatible bucket) and who holds the decryption key.
+- **Property maintenance programmes** on the website form: not yet requested.
+- **Who is owner and who is administrator:** name the people for each role.
 - **Proposal terms and tax.**
-  - The terms on proposals are a sample; have them reviewed by an attorney under **Estimates → Proposal settings**, including any notices Florida law requires for residential construction contracts.
+  - The terms on proposals are a sample; have them reviewed by an attorney under **Estimates → Proposal settings**, including any notices Florida law requires for residential construction contracts. The change-order approval wording needs the same Florida attorney review (decision 5).
+  - Contact details and the tax rate stay unset until confirmed (company policy).
   - The default tax rate is 0%: confirm with your accountant which work and materials are taxable.
   - Proposal contact details (phone, email, address, license) start empty and must be filled in before the first proposal is issued.
 - **Online acceptance.** Customers can't yet accept a proposal online; staff record acceptance, typically from the signed PDF. A secure acceptance link could follow email delivery (Milestone 11).
-- **Customer merging and unlinking.** Possible duplicate customers are flagged, but not merged. A lead linked to the wrong customer can't be unlinked from the dashboard yet. Say if either is needed before Milestone 5.
+- **Customer merging and lead reassignment** are approved, with an audit record; scheduled for Milestone 13. Until then, duplicates are flagged but not merged.
 - **Invitation delivery.** Until email arrives (Milestone 11), invite and reset links are shared by hand. Decide on the business's sending address before then.

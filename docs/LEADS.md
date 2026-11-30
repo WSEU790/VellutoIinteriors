@@ -89,7 +89,7 @@ Leads can be assigned to any active user whose role has `leads:write`. Anyone wi
 | New lead columns | `owner_user_id`, `campaign_id`, `created_by`, `lost_reason`, `attribution` (JSON), `phone_digits` (generated, for search and duplicate checks) |
 | Relaxed lead columns | location, service, budget, timeline, description, consent and email become optional (staff-entered leads). A check constraint still requires an email or a phone number. |
 
-Leads are never deleted through the dashboard; they are archived. Photos stay in `STORAGE_DIR/uploads/<lead id>/` and are served only to signed-in users with `leads:read`.
+Leads are never deleted through the dashboard; they are archived. Soft deletion is the default by company policy ([DECISIONS.md](DECISIONS.md#leads-and-customers)). Photos stay in `STORAGE_DIR/uploads/<lead id>/` and are served only to signed-in users with `leads:read`.
 
 ## API
 

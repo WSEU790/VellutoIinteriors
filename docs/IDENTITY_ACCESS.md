@@ -48,7 +48,7 @@ Guard rails, enforced by the API:
 | --- | --- |
 | Token | 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie. In production the cookie is `Secure` and `__Host-`-prefixed, so **sign-in requires HTTPS**. |
 | Storage | Only a SHA-256 hash of the token is stored (`sessions` table), so a copy of the database cannot be used to sign in. |
-| Lifetime | Ends after 12 hours without activity, and 7 days after sign-in regardless. Configurable with `SESSION_IDLE_HOURS` and `SESSION_MAX_DAYS`. |
+| Lifetime | Ends after 8 hours without activity, and 24 hours after sign-in regardless (company policy, [DECISIONS.md](DECISIONS.md)). Configurable with `SESSION_IDLE_HOURS` and `SESSION_MAX_DAYS`. |
 | Rotation | Every sign-in creates a fresh session and ends the one the browser had before. |
 | Revocation | Sign out; "sign out of other devices"; password change (ends the other sessions); an admin's "sign out everywhere"; disable; role change. |
 | Activity | `last_seen_at` is updated at most once every 5 minutes, to avoid a database write on every request. Expired sessions are purged hourly. |
@@ -60,6 +60,15 @@ Guard rails, enforced by the API:
 - **Lockout.** 5 consecutive failures lock the account for 15 minutes. Separately, each IP address may make 20 sign-in attempts per 15 minutes.
 - **No account probing.** Every failure gets the same message ("Email or password is incorrect"), and unknown emails take the same time as known ones (a decoy hash is computed).
 - **CSRF.** Besides `SameSite=Lax`, every state-changing request to an authenticated endpoint must carry an `Origin` (or `Referer`) header matching the site, and must send JSON.
+
+## Account policy
+
+Company policy ([DECISIONS.md](DECISIONS.md#security-and-operations)):
+
+- **One person, one account.** Owners and administrators have separate, personal accounts; nobody signs in with someone else's account, and credentials are never shared. Invitations and password resets use one-time setup links, so a password never needs to be passed on.
+- **Owner and administrator are distinct.** The owner role is for the business's owners; day-to-day account administration uses administrator accounts. An owner who also administers uses their one owner account; no shared "admin" login exists.
+- **Stronger authentication for privileged accounts.** Owners and administrators will sign in with a second step: a six-digit code from an authenticator app (TOTP, RFC 6238), with one-time recovery codes. Planned for Milestone 13, before go-live.
+- **Session lifetime:** 8 hours idle, 24 hours at most (see [Sessions](#sessions)).
 
 ## Audit log
 

@@ -245,6 +245,16 @@ rsync -a --delete /var/backups/velluto/ backup-user@backup-host:/backups/velluto
 
 Lead and customer data is personal information. Keep off-site copies encrypted (for example, an encrypted disk on the target, or `rclone` with a `crypt` remote) and restrict who can access them. **The off-site target isn't configured yet. It must be chosen before go-live.**
 
+### Encrypted off-site backups (design)
+
+Company policy requires encrypted off-site copies ([DECISIONS.md](DECISIONS.md#security-and-operations)). Setting them up is part of Milestone 13; this is the agreed design.
+
+- **Encrypt before anything leaves the server.** Each nightly and weekly file is encrypted with [`age`](https://age-encryption.org) to a public recipient key. The server holds only the public key; the private key is kept offline by two people (an owner and an administrator, for example in their password managers). A compromised server can therefore send new backups but can't read old ones.
+- **Copy to storage the business controls:** a second VPS or a NAS over SSH (`rsync` with a key restricted to one directory), or an S3-compatible bucket with `rclone`. Where the target supports it, use append-only access or object lock, so the web server can't delete or overwrite earlier copies.
+- **Schedule and retention.** A systemd timer runs after `velluto-backup` and uploads only encrypted files. The target keeps the same 14 nightly and 8 weekly copies, plus 12 monthly copies.
+- **Checks.** The upload verifies each file's checksum after copying and fails loudly in the journal (and with an alert once email exists, Milestone 11). Each quarter, someone restores the latest off-site copy into a scratch database to prove that it decrypts and loads.
+- **Configuration** lives in `/etc/velluto/backup.env` on the server (target, public key), never in the repository. No new hosted service is needed beyond the storage itself.
+
 ### Restoring the database
 
 ```bash
