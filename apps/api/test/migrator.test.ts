@@ -256,6 +256,39 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     expect(customer[0].number).toBe(1001);
   });
 
+  it('upgrades a Milestone 4 database with a converted lead through 0005, seeding stages and keeping data', async () => {
+    const pool = poolFor();
+    const m4 = await fixtures({});
+    for (const f of ['0001_baseline_leads.sql', '0002_identity_access.sql', '0003_leads_and_sources.sql', '0004_customers.sql']) {
+      await writeFile(path.join(m4, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m4);
+    const { rows: [customer] } = await pool.query(`INSERT INTO customers (name, email) VALUES ('Ana Lopez', 'ana@example.com') RETURNING id`);
+    await pool.query(
+      `INSERT INTO leads (id, name, email, source_id, status, customer_id)
+       VALUES ('11111111-1111-4111-8111-111111111111', 'Ana Lopez', 'ana@example.com', (SELECT id FROM lead_sources WHERE key = 'referral'), 'won', $1)`,
+      [customer.id],
+    );
+
+    await migrate(pool, REPO_MIGRATIONS);
+    const { rows: leads } = await pool.query(`SELECT name, status, customer_id FROM leads`);
+    expect(leads).toEqual([{ name: 'Ana Lopez', status: 'won', customer_id: customer.id }]);
+    const { rows: stages } = await pool.query(`SELECT name, probability FROM pipeline_stages WHERE active ORDER BY position`);
+    expect(stages.map((s) => `${s.name} ${s.probability}`)).toEqual(['Qualified 10', 'Consultation 25', 'Design & measure 40', 'Estimate sent 60', 'Negotiation 80']);
+
+    // The outcome rules hold: a lost opportunity needs a reason, an open one has no close time.
+    const insert = (extra: string) =>
+      pool.query(
+        `INSERT INTO opportunities (customer_id, title, stage_id, status, lost_reason, closed_at)
+         VALUES ($1, 'Kitchen', (SELECT id FROM pipeline_stages ORDER BY position LIMIT 1), ${extra})`,
+        [customer.id],
+      );
+    await expect(insert(`'lost', NULL, now()`)).rejects.toThrow(/opportunities_lost_reason/);
+    await expect(insert(`'open', NULL, now()`)).rejects.toThrow(/opportunities_closed_at/);
+    await insert(`'lost', 'price', now()`);
+    await expect(pool.query(`INSERT INTO pipeline_stages (name, position, probability) VALUES (' qualified', 60, 10)`)).rejects.toThrow(/pipeline_stages_active_name/);
+  });
+
   it('rolls back a failing migration completely and keeps earlier ones', async () => {
     const pool = poolFor();
     const dir = await fixtures({

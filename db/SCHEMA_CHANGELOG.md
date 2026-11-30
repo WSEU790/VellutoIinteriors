@@ -20,6 +20,30 @@ Rules:
 
 ---
 
+## 0005_pipeline (Milestone 5, 2026-11-30)
+
+**What:**
+
+- **`pipeline_stages`:**
+  - name, position, win probability (0–100) and an active flag
+  - active names are unique, ignoring case
+  - five stages seeded: Qualified 10%, Consultation 25%, Design & measure 40%, Estimate sent 60%, Negotiation 80%
+- **`opportunities`:**
+  - customer (required), property, lead (unique: at most one opportunity per lead)
+  - title, service, stage, status (`open`/`won`/`lost`), value in cents, expected close date
+  - owner, source, loss reason (same list as leads), outcome note, closed at, created by
+  - checks: a loss reason exactly when lost; `closed_at` exactly when won or lost
+- **`opportunity_activities`:** append-only timeline; `UPDATE` is rejected by the `reject_row_update()` trigger from 0003.
+
+**Why:** the sales pipeline. Design: [docs/PIPELINE.md](../docs/PIPELINE.md).
+
+**Impact:**
+
+- New tables only; no existing data changes.
+- Stages, opportunities and their activities use `ON DELETE RESTRICT`: deactivate stages, and close opportunities instead of deleting them.
+
+---
+
 ## 0004_customers (Milestone 4, 2026-11-29)
 
 **What:**
