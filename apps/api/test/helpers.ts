@@ -7,6 +7,7 @@ import type { LeadNotifier } from '../src/notifications/notifier.js';
 import { IdentityService } from '../src/identity/service.js';
 import { CustomerService } from '../src/customers/service.js';
 import { PipelineService } from '../src/pipeline/service.js';
+import { EstimateService } from '../src/estimates/service.js';
 import { LeadService, type LeadWebhookPayload } from '../src/leads/service.js';
 import { MarketingService } from '../src/marketing/service.js';
 
@@ -47,6 +48,7 @@ export function servicesFor(pool: pg.Pool, config = testConfig()) {
     marketing: new MarketingService(pool, { timeZone: config.businessTimeZone }),
     customers: new CustomerService(pool, leads, pipeline),
     pipeline,
+    estimates: new EstimateService(pool, { timeZone: config.businessTimeZone }, pipeline),
   };
 }
 

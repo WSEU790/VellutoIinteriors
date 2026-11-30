@@ -11,6 +11,7 @@ import { createDatabaseProbe, createPool } from './db/pool.js';
 import { getMigrationStatus } from './db/migrator.js';
 import { CustomerService } from './customers/service.js';
 import { PipelineService } from './pipeline/service.js';
+import { EstimateService } from './estimates/service.js';
 import { LeadService } from './leads/service.js';
 import { MarketingService } from './marketing/service.js';
 import { createNotifiers } from './notifications/notifier.js';
@@ -88,6 +89,7 @@ async function main() {
     marketing: new MarketingService(pool, { timeZone: config.businessTimeZone }),
     customers: new CustomerService(pool, leads, pipeline),
     pipeline,
+    estimates: new EstimateService(pool, { timeZone: config.businessTimeZone }, pipeline),
     notifiers: createNotifiers(),
     identity,
     version,

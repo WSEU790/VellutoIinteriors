@@ -9,7 +9,22 @@ export const OPPORTUNITY_STATUSES = ['open', 'won', 'lost'] as const;
 export type OpportunityStatus = (typeof OPPORTUNITY_STATUSES)[number];
 export const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = { open: 'Open', won: 'Won', lost: 'Lost' };
 
-export const OPPORTUNITY_ACTIVITY_KINDS = ['created', 'note', 'call', 'email', 'meeting', 'stage_changed', 'updated', 'assigned', 'won', 'lost', 'reopened'] as const;
+export const OPPORTUNITY_ACTIVITY_KINDS = [
+  'created',
+  'note',
+  'call',
+  'email',
+  'meeting',
+  'stage_changed',
+  'updated',
+  'assigned',
+  'won',
+  'lost',
+  'reopened',
+  'estimate_issued',
+  'estimate_accepted',
+  'estimate_declined',
+] as const;
 export type OpportunityActivityKind = (typeof OPPORTUNITY_ACTIVITY_KINDS)[number];
 
 /** Weighted value: what an open opportunity is worth at its stage's win probability. */
@@ -71,6 +86,17 @@ export interface OpportunityActivity {
 export interface OpportunityDetailResponse {
   opportunity: OpportunityDetail;
   activities: OpportunityActivity[];
+  /** Estimates for this job, newest first (Milestone 6). */
+  estimates: OpportunityEstimate[];
+}
+
+export interface OpportunityEstimate {
+  id: string;
+  number: number;
+  title: string;
+  status: 'draft' | 'issued' | 'expired' | 'accepted' | 'declined' | 'void';
+  latestVersion: number;
+  totalCents: number;
 }
 
 export interface PipelineTotals {

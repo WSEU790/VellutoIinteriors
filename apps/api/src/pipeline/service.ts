@@ -18,6 +18,7 @@ import type { AuthContext, RequestMeta } from '../identity/service.js';
 import { findCustomer, findProperty, propertyAddress } from '../customers/store.js';
 import { findLead, insertActivity, listAssignees, updateLead, type UpdatableField } from '../leads/store.js';
 import { HttpError } from '../middleware/errors.js';
+import { opportunityEstimates } from '../estimates/store.js';
 import type { ConversionOpportunityInput, OpportunityCreateInput, OpportunityListQuery, OpportunityUpdateInput } from './schemas.js';
 import {
   findOpportunity,
@@ -230,7 +231,8 @@ export class PipelineService {
   async get(id: string): Promise<OpportunityDetailResponse> {
     const row = await findOpportunity(this.pool, id);
     if (!row) throw new HttpError(404, 'Opportunity not found.');
-    return { opportunity: toDetail(row), activities: await listOpportunityActivities(this.pool, id) };
+    const [activities, estimates] = await Promise.all([listOpportunityActivities(this.pool, id), opportunityEstimates(this.pool, id, this.options.timeZone)]);
+    return { opportunity: toDetail(row), activities, estimates };
   }
 
   // ---------------------------------------------------------------------------
@@ -318,7 +320,17 @@ export class PipelineService {
   }
 
   async update(auth: AuthContext, id: string, patch: OpportunityUpdateInput): Promise<OpportunityDetailResponse> {
-    await withTransaction(this.pool, async (db) => {
+    await withTransaction(this.pool, (db) => this.updateIn(db, auth, id, patch));
+    return this.get(id);
+  }
+
+  /**
+   * Applies an update inside an existing transaction (also used when an
+   * estimate is issued or accepted), with its timeline entries and the
+   * lead following the outcome.
+   */
+  async updateIn(db: Db, auth: AuthContext, id: string, patch: OpportunityUpdateInput): Promise<void> {
+    {
       const row = await findOpportunity(db, id, { forUpdate: true });
       if (!row) throw new HttpError(404, 'Opportunity not found.');
       const fields: Partial<Record<OpportunityField, unknown>> = {};
@@ -410,8 +422,7 @@ export class PipelineService {
       // The lead follows the outcome, and a won lead follows the value.
       if (status !== row.status) await this.syncLead(db, auth, row, status, { valueCents: value, lostReason: fields.lostReason as LostReason | undefined });
       else if (status === 'won' && 'valueCents' in fields) await this.syncLead(db, auth, row, 'won', { valueCents: value });
-    });
-    return this.get(id);
+    }
   }
 
   async logActivity(auth: AuthContext, id: string, input: { kind: 'note' | 'call' | 'email' | 'meeting'; body: string; occurredAt?: string }) {

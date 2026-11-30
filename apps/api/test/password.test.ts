@@ -84,6 +84,19 @@ describe('roles and permissions', () => {
     expect(hasPermission(null, 'users:read')).toBe(false);
   });
 
+  it('matches the estimates permission table in docs/ESTIMATES.md', () => {
+    const table = {
+      'estimates:read': { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: true },
+      'estimates:write': { owner: true, admin: true, sales: true, project_manager: false, field: false, bookkeeper: false },
+      'estimates:manage': { owner: true, admin: true, sales: false, project_manager: false, field: false, bookkeeper: false },
+    } as const;
+    for (const [permission, roles] of Object.entries(table)) {
+      for (const role of ROLES) expect(hasPermission(role, permission as keyof typeof table), `${role} ${permission}`).toBe(roles[role]);
+    }
+    // Issuing and accepting move the opportunity, so writers can also work the pipeline.
+    for (const role of ROLES) if (hasPermission(role, 'estimates:write')) expect(hasPermission(role, 'pipeline:write')).toBe(true);
+  });
+
   it('matches the pipeline permission table in docs/PIPELINE.md', () => {
     const table = {
       'pipeline:read': { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: true },

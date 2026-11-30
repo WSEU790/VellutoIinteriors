@@ -51,6 +51,7 @@ function detail(over: Partial<OpportunityDetailResponse['opportunity']> = {}): O
       { id: '2', occurredAt: '2026-11-02T12:00:00Z', kind: 'stage_changed', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { from: { name: 'Qualified' }, to: { name: 'Consultation' } } },
       { id: '1', occurredAt: '2026-11-01T12:00:00Z', kind: 'created', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { via: 'lead', leadId: LEAD_ID } },
     ],
+    estimates: [],
   };
 }
 
