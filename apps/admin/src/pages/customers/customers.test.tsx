@@ -73,6 +73,7 @@ function customerDetail(): CustomerDetailResponse {
         createdAt: '2026-10-02T12:00:00Z',
       },
     ],
+    opportunities: [],
     leads: [{ id: LEAD_ID, name: 'Grace Harper', status: 'won', service: 'Luxury Kitchen Remodeling', createdAt: '2026-09-20T12:00:00Z', estimatedValueCents: 4_500_000 }],
     history: [
       {
@@ -83,6 +84,7 @@ function customerDetail(): CustomerDetailResponse {
         author: { id: ME, fullName: 'Olivia Owner' },
         details: { from: 'estimate_sent', to: 'won' },
         lead: { id: LEAD_ID, name: 'Grace Harper' },
+        opportunity: null,
       },
       {
         id: 'c3',
@@ -92,9 +94,10 @@ function customerDetail(): CustomerDetailResponse {
         author: { id: ME, fullName: 'Olivia Owner' },
         details: { address: '400 Atlantic Blvd, Unit 9, Boca Raton, FL 33432', label: 'Condo', maintenancePlan: 'none' },
         lead: null,
+        opportunity: null,
       },
-      { id: 'c2', occurredAt: '2026-10-01T12:05:00Z', kind: 'lead_linked', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { leadName: 'Grace Harper', service: 'Luxury Kitchen Remodeling' }, lead: null },
-      { id: 'c1', occurredAt: '2026-10-01T12:00:00Z', kind: 'created', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { via: 'lead' }, lead: null },
+      { id: 'c2', occurredAt: '2026-10-01T12:05:00Z', kind: 'lead_linked', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { leadName: 'Grace Harper', service: 'Luxury Kitchen Remodeling' }, lead: null, opportunity: null },
+      { id: 'c1', occurredAt: '2026-10-01T12:00:00Z', kind: 'created', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { via: 'lead' }, lead: null, opportunity: null },
     ],
     possibleDuplicates: [{ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', number: 1004, name: 'G. Harper', matchedOn: ['phone'] }],
   };
@@ -136,6 +139,7 @@ function leadDetail(over: Partial<LeadDetailResponse['lead']> = {}): LeadDetailR
       viaWebsite: false,
       customer: null,
       property: null,
+      opportunity: null,
       timeline: null,
       description: null,
       consentAt: null,

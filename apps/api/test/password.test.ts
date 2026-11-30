@@ -84,6 +84,17 @@ describe('roles and permissions', () => {
     expect(hasPermission(null, 'users:read')).toBe(false);
   });
 
+  it('matches the pipeline permission table in docs/PIPELINE.md', () => {
+    const table = {
+      'pipeline:read': { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: true },
+      'pipeline:write': { owner: true, admin: true, sales: true, project_manager: false, field: false, bookkeeper: false },
+      'pipeline:manage': { owner: true, admin: true, sales: false, project_manager: false, field: false, bookkeeper: false },
+    } as const;
+    for (const [permission, roles] of Object.entries(table)) {
+      for (const role of ROLES) expect(hasPermission(role, permission as keyof typeof table), `${role} ${permission}`).toBe(roles[role]);
+    }
+  });
+
   it('matches the customer permission table in docs/CUSTOMERS.md', () => {
     const read = { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: true } as const;
     const write = { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: false } as const;

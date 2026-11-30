@@ -92,6 +92,8 @@ export interface CustomerHistoryEntry {
   details: Record<string, unknown>;
   /** Set when the entry comes from a linked lead's timeline. */
   lead: { id: string; name: string } | null;
+  /** Set when the entry comes from one of the customer's opportunities. */
+  opportunity: { id: string; title: string } | null;
 }
 
 export interface CustomerLeadSummary {
@@ -103,11 +105,22 @@ export interface CustomerLeadSummary {
   estimatedValueCents: number | null;
 }
 
+export interface CustomerOpportunitySummary {
+  id: string;
+  title: string;
+  status: 'open' | 'won' | 'lost';
+  stageName: string;
+  valueCents: number | null;
+  expectedCloseOn: string | null;
+}
+
 /** GET /api/customers/:id */
 export interface CustomerDetailResponse {
   customer: CustomerDetail;
   properties: PropertyInfo[];
   leads: CustomerLeadSummary[];
+  /** The customer's opportunities, open first. */
+  opportunities: CustomerOpportunitySummary[];
   history: CustomerHistoryEntry[];
   possibleDuplicates: (CustomerRef & { matchedOn: ('email' | 'phone')[] })[];
 }

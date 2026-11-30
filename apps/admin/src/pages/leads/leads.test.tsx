@@ -30,6 +30,7 @@ function item(over: Partial<LeadListItem> = {}): LeadListItem {
     nextFollowUpAt: null,
     attachmentCount: 1,
     viaWebsite: true,
+    opportunity: null,
     ...over,
   };
 }

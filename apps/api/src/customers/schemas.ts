@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CUSTOMER_KINDS, LOGGABLE_ACTIVITY_KINDS, MAINTENANCE_PLANS, PREFERRED_CONTACTS } from '@velluto/shared';
+import { conversionOpportunitySchema } from '../pipeline/schemas.js';
 
 const optionalText = (max: number) =>
   z
@@ -127,6 +128,8 @@ export const convertLeadSchema = z
       .optional(),
     propertyId: uuid.optional(),
     property: propertySchema.optional(),
+    /** Also add the lead to the sales pipeline (docs/PIPELINE.md). */
+    opportunity: conversionOpportunitySchema.optional(),
   })
   .strict()
   .refine((v) => !!v.customerId !== !!v.customer, { message: 'Choose an existing customer or enter a new one.', path: ['customerId'] })

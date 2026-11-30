@@ -424,14 +424,21 @@ export async function listHistory(db: Queryable, customerId: string, limit = 500
     details: Record<string, unknown>;
     lead_id: string | null;
     lead_name: string | null;
+    opportunity_id: string | null;
+    opportunity_title: string | null;
   }>(
+    // Lead entries written by the pipeline (via: pipeline) repeat the opportunity's own, so they are left out.
     `SELECT h.*, u.full_name AS author_name FROM (
         SELECT 'c' || a.id AS id, a.id AS seq, a.occurred_at, a.kind, a.body, a.author_user_id, a.details,
-               NULL::uuid AS lead_id, NULL::text AS lead_name
+               NULL::uuid AS lead_id, NULL::text AS lead_name, NULL::uuid AS opportunity_id, NULL::text AS opportunity_title
           FROM customer_activities a WHERE a.customer_id = $1
         UNION ALL
-        SELECT 'l' || a.id, a.id, a.occurred_at, a.kind, a.body, a.author_user_id, a.details, l.id, l.name
-          FROM lead_activities a JOIN leads l ON l.id = a.lead_id WHERE l.customer_id = $1
+        SELECT 'l' || a.id, a.id, a.occurred_at, a.kind, a.body, a.author_user_id, a.details, l.id, l.name, NULL, NULL
+          FROM lead_activities a JOIN leads l ON l.id = a.lead_id
+         WHERE l.customer_id = $1 AND coalesce(a.details->>'via', '') <> 'pipeline'
+        UNION ALL
+        SELECT 'o' || a.id, a.id, a.occurred_at, a.kind, a.body, a.author_user_id, a.details, NULL, NULL, o.id, o.title
+          FROM opportunity_activities a JOIN opportunities o ON o.id = a.opportunity_id WHERE o.customer_id = $1
       ) h LEFT JOIN users u ON u.id = h.author_user_id
       ORDER BY h.occurred_at DESC, h.seq DESC
       LIMIT $2`,
@@ -445,5 +452,6 @@ export async function listHistory(db: Queryable, customerId: string, limit = 500
     author: r.author_user_id ? { id: r.author_user_id, fullName: r.author_name ?? '' } : null,
     details: r.details,
     lead: r.lead_id ? { id: r.lead_id, name: r.lead_name ?? '' } : null,
+    opportunity: r.opportunity_id ? { id: r.opportunity_id, title: r.opportunity_title ?? '' } : null,
   }));
 }

@@ -249,6 +249,11 @@ export class LeadService {
     await withTransaction(this.pool, async (db) => {
       const row = await findLead(db, id, { forUpdate: true });
       if (!row) throw new HttpError(404, 'Lead not found.');
+      // Once a lead is in the pipeline, its outcome follows the opportunity (docs/PIPELINE.md).
+      const statusChange = (patch.status !== undefined && patch.status !== row.status) || (patch.lostReason !== undefined && patch.lostReason !== row.lost_reason);
+      if (row.opportunity_id && statusChange) {
+        throw new HttpError(409, "This lead is in the sales pipeline, so its status follows the opportunity. Win, lose or reopen the opportunity instead.");
+      }
       const fields: Partial<Record<UpdatableField, unknown>> = {};
       const changes: Record<string, { from: unknown; to: unknown }> = {};
       const activities: { kind: 'status_changed' | 'assigned' | 'updated'; details: Record<string, unknown> }[] = [];

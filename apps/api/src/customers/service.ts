@@ -5,6 +5,8 @@ import type { AuthContext } from '../identity/service.js';
 import { findLead, findSource, insertActivity, listAssignees } from '../leads/store.js';
 import { HttpError } from '../middleware/errors.js';
 import type { LeadService } from '../leads/service.js';
+import type { PipelineService } from '../pipeline/service.js';
+import { customerOpportunities } from '../pipeline/store.js';
 import type {
   ConvertLeadInput,
   CustomerCreateInput,
@@ -50,6 +52,7 @@ export class CustomerService {
   constructor(
     private readonly pool: pg.Pool,
     private readonly leads: LeadService,
+    private readonly pipeline: PipelineService,
   ) {}
 
   list(query: CustomerListQuery): Promise<CustomerListResponse> {
@@ -67,9 +70,10 @@ export class CustomerService {
   async get(id: string): Promise<CustomerDetailResponse> {
     const row = await findCustomer(this.pool, id);
     if (!row) throw new HttpError(404, 'Customer not found.');
-    const [properties, leads, history, duplicates] = await Promise.all([
+    const [properties, leads, opportunities, history, duplicates] = await Promise.all([
       listProperties(this.pool, id),
       listCustomerLeads(this.pool, id),
+      customerOpportunities(this.pool, id),
       listHistory(this.pool, id),
       findMatches(this.pool, { email: row.email, phoneDigits: row.phone_digits, excludeId: id }),
     ]);
@@ -77,6 +81,7 @@ export class CustomerService {
       customer: toDetail(row),
       properties: properties.map(toPropertyInfo),
       leads,
+      opportunities,
       history,
       possibleDuplicates: duplicates.map((d) => ({ id: d.id, number: d.number, name: d.name, matchedOn: d.matchedOn })),
     };
@@ -224,6 +229,9 @@ export class CustomerService {
    * dashboard from the lead), and optionally to one of its properties.
    */
   async convertLead(auth: AuthContext, leadId: string, input: ConvertLeadInput): Promise<LeadDetailResponse> {
+    if (input.opportunity && !hasPermission(auth.user.role, 'pipeline:write')) {
+      throw new HttpError(403, "You don't have permission to add leads to the sales pipeline.");
+    }
     await withTransaction(this.pool, async (db) => {
       const lead = await findLead(db, leadId, { forUpdate: true });
       if (!lead) throw new HttpError(404, 'Lead not found.');
@@ -277,6 +285,11 @@ export class CustomerService {
         details: { leadId, leadName: lead.name, service: lead.renovation_type, ...(property ? { address: propertyAddress(property) } : {}) },
       });
       await touchCustomer(db, customer.id);
+
+      // Optionally into the pipeline, in the same transaction.
+      if (input.opportunity) {
+        await this.pipeline.createIn(db, auth, { ...input.opportunity, customerId: customer.id, leadId, propertyId: property?.id ?? null });
+      }
     });
     return this.leads.get(leadId);
   }

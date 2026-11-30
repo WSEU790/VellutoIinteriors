@@ -60,6 +60,9 @@ export interface LeadRow {
   property_city: string | null;
   property_state: string | null;
   property_postal: string | null;
+  opportunity_id: string | null;
+  opportunity_status: 'open' | 'won' | 'lost' | null;
+  opportunity_stage: string | null;
 }
 
 /** Lead with joins; `extra` adds leading columns (e.g. a window count). */
@@ -73,14 +76,17 @@ const selectLead = (extra = '') => `
          l.created_by, cb.full_name AS created_by_name,
          l.customer_id, cu.number AS customer_number, cu.name AS customer_name,
          l.property_id, pr.address_line1 AS property_line1, pr.address_line2 AS property_line2, pr.city AS property_city,
-         pr.state AS property_state, pr.postal_code AS property_postal
+         pr.state AS property_state, pr.postal_code AS property_postal,
+         op.id AS opportunity_id, op.status AS opportunity_status, ops.name AS opportunity_stage
     FROM leads l
     JOIN lead_sources s ON s.id = l.source_id
     LEFT JOIN campaigns c ON c.id = l.campaign_id
     LEFT JOIN users o ON o.id = l.owner_user_id
     LEFT JOIN users cb ON cb.id = l.created_by
     LEFT JOIN customers cu ON cu.id = l.customer_id
-    LEFT JOIN properties pr ON pr.id = l.property_id`;
+    LEFT JOIN properties pr ON pr.id = l.property_id
+    LEFT JOIN opportunities op ON op.lead_id = l.id
+    LEFT JOIN pipeline_stages ops ON ops.id = op.stage_id`;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
@@ -101,6 +107,7 @@ export function toListItem(r: LeadRow): LeadListItem {
     nextFollowUpAt: iso(r.next_follow_up_at),
     attachmentCount: r.attachments.length,
     viaWebsite: r.created_by === null && r.consent_at !== null,
+    opportunity: r.opportunity_id ? { id: r.opportunity_id, status: r.opportunity_status!, stageName: r.opportunity_stage ?? '' } : null,
   };
 }
 

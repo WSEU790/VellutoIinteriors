@@ -8,6 +8,8 @@ import type { Config } from './config/env.js';
 import type { Logger } from './lib/logger.js';
 import type { CustomerService } from './customers/service.js';
 import { customersRouter } from './customers/routes.js';
+import type { PipelineService } from './pipeline/service.js';
+import { opportunitiesRouter, pipelineRouter } from './pipeline/routes.js';
 import type { LeadService } from './leads/service.js';
 import type { MarketingService } from './marketing/service.js';
 import { marketingRouter } from './marketing/routes.js';
@@ -29,6 +31,7 @@ export interface AppDeps {
   leads: LeadService;
   marketing: MarketingService;
   customers: CustomerService;
+  pipeline: PipelineService;
   notifiers: LeadNotifier[];
   identity: IdentityService;
   /** Override sign-in rate limits (tests only; production uses the defaults). */
@@ -122,6 +125,8 @@ export function createApp(deps: AppDeps): Express {
   const csrf = protectMutations(config.corsOrigins);
   app.use('/api/leads', csrf, session, staffLeadsRouter(deps.leads, deps.customers));
   app.use('/api/customers', csrf, session, customersRouter(deps.customers));
+  app.use('/api/pipeline', csrf, session, pipelineRouter(deps.pipeline));
+  app.use('/api/opportunities', csrf, session, opportunitiesRouter(deps.pipeline));
   app.use('/api/marketing', csrf, session, marketingRouter(deps.marketing));
   app.use('/api/auth', csrf, session, authRouter(deps.identity, config.session, deps.authRateLimits));
   app.use('/api/users', csrf, session, usersRouter(deps.identity));

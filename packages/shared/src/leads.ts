@@ -78,6 +78,8 @@ export interface LeadListItem {
   attachmentCount: number;
   /** True when the lead came from the website form rather than staff entry. */
   viaWebsite: boolean;
+  /** Set once the lead is in the sales pipeline; its outcome then follows the opportunity. */
+  opportunity: { id: string; status: 'open' | 'won' | 'lost'; stageName: string } | null;
 }
 
 export interface LeadDetail extends LeadListItem {
