@@ -13,7 +13,7 @@ export const ROLE_INFO: Record<Role, { label: string; description: string }> = {
   sales: { label: 'Sales', description: 'Leads, customers, pipeline and estimates. Sees projects.' },
   project_manager: { label: 'Project manager', description: 'Runs projects: scheduling, crews, procurement, change orders and job costs.' },
   field: { label: 'Field crew', description: 'Their assigned projects: schedule, tasks, punch list and progress updates. No prices.' },
-  bookkeeper: { label: 'Bookkeeper', description: 'Customer payments, job costs and profitability. Reads sales records.' },
+  bookkeeper: { label: 'Bookkeeper', description: 'Invoices, customer payments, statements, job costs and profitability. Reads sales records.' },
 };
 
 /** Each module adds its permissions here and to ROLE_PERMISSIONS. */
@@ -39,16 +39,18 @@ export const PERMISSIONS = [
   'projects:financials',
   'payments:write',
   'projects:manage',
+  'invoices:read',
+  'invoices:write',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
   admin: PERMISSIONS,
-  sales: ['leads:read', 'leads:write', 'marketing:read', 'customers:read', 'customers:write', 'pipeline:read', 'pipeline:write', 'estimates:read', 'estimates:write', 'projects:read'],
-  project_manager: ['leads:read', 'customers:read', 'customers:write', 'pipeline:read', 'estimates:read', 'projects:read', 'projects:write', 'projects:financials'],
+  sales: ['leads:read', 'leads:write', 'marketing:read', 'customers:read', 'customers:write', 'pipeline:read', 'pipeline:write', 'estimates:read', 'estimates:write', 'projects:read', 'invoices:read'],
+  project_manager: ['leads:read', 'customers:read', 'customers:write', 'pipeline:read', 'estimates:read', 'projects:read', 'projects:write', 'projects:financials', 'invoices:read'],
   field: ['projects:field'],
-  bookkeeper: ['marketing:read', 'customers:read', 'pipeline:read', 'estimates:read', 'projects:read', 'projects:financials', 'payments:write'],
+  bookkeeper: ['marketing:read', 'customers:read', 'pipeline:read', 'estimates:read', 'projects:read', 'projects:financials', 'payments:write', 'invoices:read', 'invoices:write'],
 };
 
 export function permissionsFor(role: Role): Permission[] {

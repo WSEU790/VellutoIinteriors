@@ -13,3 +13,4 @@ export * from './customers.js';
 export * from './pipeline.js';
 export * from './estimates.js';
 export * from './projects.js';
+export * from './invoices.js';
