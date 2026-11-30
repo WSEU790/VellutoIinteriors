@@ -21,6 +21,7 @@ const line = (key: string, quantity: string, unitPriceCents: number, taxable = f
   name: key,
   description: '',
   quantity,
+  unit: 'each',
   unitPriceCents,
   taxable,
 });
@@ -144,7 +145,7 @@ describe('reconciliation', () => {
     expect(r.outstandingCents).toBe(1_340_000);
   });
 
-  it('takes credits off the last charges first', () => {
+  it('takes credits off the final payment first, then the latest charges', () => {
     const r = reconcileProject({
       originalContractCents: 2_140_000,
       approvedChangeOrderTotals: [-700_000],
@@ -160,6 +161,22 @@ describe('reconciliation', () => {
       ['prog', 'upcoming', 798_000],
       ['final', 'credit', 0],
       ['co2', 'credit', 0],
+    ]);
+    // A change order billed on approval keeps its charge; the credit comes off the final payment.
+    const later = reconcileProject({
+      originalContractCents: 2_140_000,
+      approvedChangeOrderTotals: [100_000, -300_000],
+      items: [...schedule, item('co1', 3, 'change_order', 100_000), item('co2', 4, 'change_order', -300_000)],
+      payments: [],
+      today: '2026-12-01',
+      projectCompleted: false,
+    });
+    expect(later.items.map((i) => [i.id, i.netCents])).toEqual([
+      ['dep', 642_000],
+      ['prog', 856_000],
+      ['final', 342_000],
+      ['co1', 100_000],
+      ['co2', 0],
     ]);
   });
 

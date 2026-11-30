@@ -9,6 +9,7 @@
  */
 import type { CustomerRef } from './customers.js';
 import type { PersonRef } from './leads.js';
+import type { ProjectRef } from './projects.js';
 
 export const CATALOG_KINDS = ['service', 'labor', 'material'] as const;
 export type CatalogKind = (typeof CATALOG_KINDS)[number];
@@ -476,4 +477,6 @@ export interface EstimateDetailResponse {
   };
   versions: EstimateVersionSummary[];
   events: EstimateEvent[];
+  /** Projects started from this estimate once accepted (Milestone 7). */
+  projects: ProjectRef[];
 }

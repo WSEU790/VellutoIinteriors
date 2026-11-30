@@ -7,6 +7,7 @@ import { HttpError } from '../middleware/errors.js';
 import type { LeadService } from '../leads/service.js';
 import type { PipelineService } from '../pipeline/service.js';
 import { customerOpportunities } from '../pipeline/store.js';
+import { projectRefsWhere } from '../projects/store.js';
 import type {
   ConvertLeadInput,
   CustomerCreateInput,
@@ -70,10 +71,11 @@ export class CustomerService {
   async get(id: string): Promise<CustomerDetailResponse> {
     const row = await findCustomer(this.pool, id);
     if (!row) throw new HttpError(404, 'Customer not found.');
-    const [properties, leads, opportunities, history, duplicates] = await Promise.all([
+    const [properties, leads, opportunities, projects, history, duplicates] = await Promise.all([
       listProperties(this.pool, id),
       listCustomerLeads(this.pool, id),
       customerOpportunities(this.pool, id),
+      projectRefsWhere(this.pool, 'customer_id', id),
       listHistory(this.pool, id),
       findMatches(this.pool, { email: row.email, phoneDigits: row.phone_digits, excludeId: id }),
     ]);
@@ -82,6 +84,7 @@ export class CustomerService {
       properties: properties.map(toPropertyInfo),
       leads,
       opportunities,
+      projects,
       history,
       possibleDuplicates: duplicates.map((d) => ({ id: d.id, number: d.number, name: d.name, matchedOn: d.matchedOn })),
     };

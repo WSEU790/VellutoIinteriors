@@ -99,6 +99,7 @@ function customerDetail(): CustomerDetailResponse {
       { id: 'c2', occurredAt: '2026-10-01T12:05:00Z', kind: 'lead_linked', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { leadName: 'Grace Harper', service: 'Luxury Kitchen Remodeling' }, lead: null, opportunity: null },
       { id: 'c1', occurredAt: '2026-10-01T12:00:00Z', kind: 'created', body: null, author: { id: ME, fullName: 'Olivia Owner' }, details: { via: 'lead' }, lead: null, opportunity: null },
     ],
+    projects: [],
     possibleDuplicates: [{ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', number: 1004, name: 'G. Harper', matchedOn: ['phone'] }],
   };
 }

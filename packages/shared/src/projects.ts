@@ -6,7 +6,10 @@
  * (credits), so rounding here is half away from zero, which treats a credit
  * exactly like the matching charge.
  */
+import type { Role } from './auth.js';
+import type { CustomerRef } from './customers.js';
 import { type LineKind, parseQuantity } from './estimates.js';
+import type { PersonRef } from './leads.js';
 
 // ---------------------------------------------------------------------------
 // Vocabulary
@@ -186,6 +189,7 @@ export interface ChangeOrderLine {
   name: string;
   description: string;
   quantity: string;
+  unit: string;
   /** Negative for a credit. */
   unitPriceCents: number;
   taxable: boolean;
@@ -273,7 +277,7 @@ export const PAYMENT_ITEM_STATUS_LABELS: Record<PaymentItemStatus, string> = {
 
 export interface PaymentItemState {
   id: string;
-  /** The item's amount after credits are applied (credits come off the last items first). */
+  /** The item's amount after credits are applied (to the final payment first, then the latest charges). */
   netCents: number;
   paidCents: number;
   outstandingCents: number;
@@ -332,10 +336,11 @@ export function reconcileProject(input: {
   const scheduled = items.reduce((a, i) => a + i.amountCents, 0);
   const paid = input.payments.reduce((a, p) => a + p.amountCents, 0);
 
-  // Credits reduce what is owed, starting from the last charge.
+  // Credits reduce the balance: the final payment first, then the latest charges.
   const net = new Map(items.map((i) => [i.id, Math.max(i.amountCents, 0)]));
   let credit = -items.reduce((a, i) => a + Math.min(i.amountCents, 0), 0);
-  for (const i of [...items].reverse()) {
+  const creditOrder = [...items.filter((i) => i.kind === 'final'), ...[...items].reverse().filter((i) => i.kind !== 'final')];
+  for (const i of creditOrder) {
     if (credit <= 0) break;
     const n = net.get(i.id)!;
     const take = Math.min(n, credit);
@@ -477,4 +482,326 @@ export function completionProblems(input: { openTasks: number; openPunchItems: n
   if (input.openPunchItems) problems.push(`${plural(input.openPunchItems, 'punch list item is', 'punch list items are')} still open.`);
   if (input.pendingChangeOrders) problems.push(`${plural(input.pendingChangeOrders, 'change order is', 'change orders are')} still in draft or awaiting the customer.`);
   return problems;
+}
+
+// ---------------------------------------------------------------------------
+// API contracts
+// ---------------------------------------------------------------------------
+
+
+export interface ProjectRef {
+  id: string;
+  number: number;
+  title: string;
+  status: ProjectStatus;
+}
+
+export interface ProjectListItem extends ProjectRef {
+  customer: CustomerRef;
+  opportunity: { id: string; title: string };
+  estimate: { id: string; number: number; version: number };
+  projectManager: PersonRef | null;
+  startOn: string | null;
+  targetCompletionOn: string | null;
+  openTasks: number;
+  openPunchItems: number;
+  /** Start of the next scheduled visit. */
+  nextVisitAt: string | null;
+  /** Null for people who don't see money (field crew). */
+  revisedContractCents: number | null;
+  outstandingCents: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/projects */
+export interface ProjectListResponse {
+  items: ProjectListItem[];
+  total: number;
+}
+
+export interface ProjectMember {
+  user: PersonRef & { role: Role };
+  role: MemberRole;
+  addedAt: string;
+}
+
+export interface ScopeItem {
+  id: string;
+  position: number;
+  source: 'estimate' | 'change_order';
+  changeOrderNumber: number | null;
+  sectionTitle: string;
+  sectionKind: 'included' | 'optional' | 'choice' | 'change_order';
+  kind: LineKind;
+  name: string;
+  description: string | null;
+  quantity: string;
+  unit: string;
+  taxable: boolean;
+  /** Null for people who don't see prices (field crew). */
+  unitPriceCents: number | null;
+  amountCents: number | null;
+}
+
+export interface Milestone {
+  id: string;
+  position: number;
+  title: string;
+  dueOn: string | null;
+  completedAt: string | null;
+  completedBy: PersonRef | null;
+}
+
+export interface ProjectTask {
+  id: string;
+  kind: TaskKind;
+  milestoneId: string | null;
+  title: string;
+  description: string | null;
+  location: string | null;
+  assignee: PersonRef | null;
+  dueOn: string | null;
+  status: TaskStatus;
+  completedAt: string | null;
+  completedBy: PersonRef | null;
+  createdBy: PersonRef | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleEntry {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  status: ScheduleStatus;
+  notes: string | null;
+  crew: PersonRef[];
+}
+
+export interface VendorRef {
+  id: string;
+  name: string;
+}
+
+export interface Vendor extends VendorRef {
+  kind: VendorKind;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  notes: string | null;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Material {
+  id: string;
+  scopeItemId: string | null;
+  vendor: VendorRef | null;
+  description: string;
+  quantity: string;
+  unit: string;
+  status: MaterialStatus;
+  poNumber: string | null;
+  orderedOn: string | null;
+  expectedOn: string | null;
+  receivedOn: string | null;
+  /** Null for people who don't see money. */
+  expectedCostCents: number | null;
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface ChangeOrderApproval {
+  decision: 'approved' | 'rejected';
+  signerName: string | null;
+  method: ApprovalMethod | null;
+  decidedAt: string;
+  reason: string | null;
+  note: string | null;
+  recordedBy: PersonRef;
+  recordedAt: string;
+}
+
+export interface ChangeOrderSummary {
+  id: string;
+  number: number;
+  status: ChangeOrderStatus;
+  title: string;
+  totalCents: number;
+  scheduleImpactDays: number;
+  sentAt: string | null;
+  decidedAt: string | null;
+  updatedAt: string;
+}
+
+/** GET /api/projects/:id/change-orders/:number */
+export interface ChangeOrderDetail extends ChangeOrderSummary {
+  projectId: string;
+  projectNumber: number;
+  content: ChangeOrderContent;
+  totals: ChangeOrderTotals;
+  /** Reasons it can't be sent yet (drafts only). */
+  problems: string[];
+  sentBy: PersonRef | null;
+  approval: ChangeOrderApproval | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdBy: PersonRef | null;
+  createdAt: string;
+}
+
+export interface PaymentItem {
+  id: string;
+  position: number;
+  kind: PaymentItemKind;
+  label: string;
+  dueText: string | null;
+  amountCents: number;
+  source: 'estimate' | 'change_order';
+  changeOrderNumber: number | null;
+  milestoneId: string | null;
+  dueOn: string | null;
+  state: PaymentItemState;
+}
+
+export interface Payment {
+  id: string;
+  paymentItemId: string | null;
+  receivedOn: string;
+  amountCents: number;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  recordedBy: PersonRef;
+  recordedAt: string;
+  voidedAt: string | null;
+  voidedBy: PersonRef | null;
+  voidReason: string | null;
+}
+
+export interface Cost {
+  id: string;
+  category: CostCategory;
+  incurredOn: string;
+  vendor: VendorRef | null;
+  materialId: string | null;
+  description: string;
+  reference: string | null;
+  amountCents: number;
+  recordedBy: PersonRef;
+  recordedAt: string;
+  voidedAt: string | null;
+  voidedBy: PersonRef | null;
+  voidReason: string | null;
+}
+
+export interface ProjectReference {
+  id: string;
+  kind: ReferenceKind;
+  title: string;
+  url: string;
+  addedBy: PersonRef | null;
+  createdAt: string;
+}
+
+export interface ProjectUpdate {
+  id: string;
+  kind: UpdateKind;
+  body: string;
+  author: PersonRef | null;
+  occurredAt: string;
+  references: ProjectReference[];
+}
+
+export interface ProjectEvent {
+  id: string;
+  kind: ProjectEventKind;
+  occurredAt: string;
+  actor: PersonRef | null;
+  details: Record<string, unknown>;
+}
+
+export interface ProjectDetail extends ProjectRef {
+  notes: string | null;
+  startOn: string | null;
+  targetCompletionOn: string | null;
+  customer: CustomerRef & { email: string | null; phone: string | null };
+  property: { id: string; address: string } | null;
+  opportunity: { id: string; title: string };
+  estimate: { id: string; number: number; version: number; acceptedAt: string; signerName: string };
+  projectManager: PersonRef | null;
+  /** Set when this is an explicitly authorized additional project from the same estimate. */
+  duplicate: { reason: string; authorizedBy: PersonRef } | null;
+  completion: { completedAt: string; signedBy: string; signedOn: string; note: string | null } | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdBy: PersonRef | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What the signed-in person may see and do on this project (the API enforces it). */
+export interface ProjectAccess {
+  /** Managing the project: planning, scope changes, change orders. */
+  write: boolean;
+  /** Prices, the billing schedule and payments. */
+  money: boolean;
+  /** Budgets, costs and profitability. */
+  financials: boolean;
+  payments: boolean;
+  manage: boolean;
+  /** Field crew view: their tasks and progress updates only. */
+  fieldOnly: boolean;
+}
+
+/** GET /api/projects/:id */
+export interface ProjectDetailResponse {
+  project: ProjectDetail;
+  access: ProjectAccess;
+  members: ProjectMember[];
+  scope: ScopeItem[];
+  milestones: Milestone[];
+  tasks: ProjectTask[];
+  schedule: ScheduleEntry[];
+  materials: Material[];
+  updates: ProjectUpdate[];
+  /** Reasons the project can't be completed yet. */
+  completionProblems: string[];
+  /** Empty for field crew. */
+  changeOrders: ChangeOrderSummary[];
+  /** The rest is null for people who don't see money. */
+  acceptedTotals: { subtotalCents: number; discountCents: number; taxCents: number; totalCents: number } | null;
+  reconciliation: ProjectReconciliation | null;
+  paymentItems: PaymentItem[] | null;
+  payments: Payment[] | null;
+  budgets: { category: CostCategory; budgetCents: number }[] | null;
+  costs: Cost[] | null;
+  profitability: Profitability | null;
+  events: ProjectEvent[] | null;
+}
+
+export interface ProjectReportRow {
+  project: ProjectRef & { customer: CustomerRef };
+  revisedContractCents: number;
+  revenueCents: number;
+  costCents: number;
+  grossProfitCents: number;
+  marginBp: number | null;
+  paidCents: number;
+  outstandingCents: number;
+}
+
+/** GET /api/projects/report */
+export interface ProjectReport {
+  rows: ProjectReportRow[];
+  totals: Omit<ProjectReportRow, 'project' | 'marginBp'> & { marginBp: number | null; count: number };
+}
+
+/** People who can be put on a project. */
+export interface AssignablePerson extends PersonRef {
+  role: Role;
 }

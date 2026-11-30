@@ -19,6 +19,7 @@ import { findCustomer, findProperty, propertyAddress } from '../customers/store.
 import { findLead, insertActivity, listAssignees, updateLead, type UpdatableField } from '../leads/store.js';
 import { HttpError } from '../middleware/errors.js';
 import { opportunityEstimates } from '../estimates/store.js';
+import { projectRefsWhere } from '../projects/store.js';
 import type { ConversionOpportunityInput, OpportunityCreateInput, OpportunityListQuery, OpportunityUpdateInput } from './schemas.js';
 import {
   findOpportunity,
@@ -231,8 +232,12 @@ export class PipelineService {
   async get(id: string): Promise<OpportunityDetailResponse> {
     const row = await findOpportunity(this.pool, id);
     if (!row) throw new HttpError(404, 'Opportunity not found.');
-    const [activities, estimates] = await Promise.all([listOpportunityActivities(this.pool, id), opportunityEstimates(this.pool, id, this.options.timeZone)]);
-    return { opportunity: toDetail(row), activities, estimates };
+    const [activities, estimates, projects] = await Promise.all([
+      listOpportunityActivities(this.pool, id),
+      opportunityEstimates(this.pool, id, this.options.timeZone),
+      projectRefsWhere(this.pool, 'opportunity_id', id),
+    ]);
+    return { opportunity: toDetail(row), activities, estimates, projects };
   }
 
   // ---------------------------------------------------------------------------

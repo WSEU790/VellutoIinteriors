@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { CalendarClock, CircleCheck, CirclePlus, CircleX, FileText, Mail, MessageSquareText, MoveRight, Pencil, Phone, RotateCcw, Sparkles, ThumbsDown, Trophy, UserRoundCheck, Users } from 'lucide-react';
+import { CalendarClock, CircleCheck, CirclePlus, CircleX, FilePen, FileText, Flag, Hammer, Mail, MessageSquareText, MoveRight, Pencil, Phone, RotateCcw, Sparkles, ThumbsDown, Trophy, UserRoundCheck, Users } from 'lucide-react';
 import {
   LOST_REASON_LABELS,
+  formatSignedUsd,
   type LeadDetail,
   type LostReason,
   type OpportunityActivity,
@@ -93,6 +94,9 @@ const KIND_ICON = {
   estimate_issued: FileText,
   estimate_accepted: CircleCheck,
   estimate_declined: CircleX,
+  project_created: Hammer,
+  project_completed: Flag,
+  change_order_approved: FilePen,
 } as const;
 
 const FIELD_LABELS: Record<string, string> = {
@@ -142,6 +146,20 @@ export function describeOpportunityActivity(a: Pick<OpportunityActivity, 'kind' 
       return { icon, title: `Estimate E-${String(d.number)} declined (version ${String(d.version)})`, lines: d.reason ? [String(d.reason)] : [] };
     case 'reopened':
       return { icon, title: `Reopened (was ${d.from === 'won' ? 'won' : 'lost'})`, lines: [] };
+    case 'project_created':
+      return { icon, title: `Project P-${String(d.number)} started from estimate E-${String(d.estimateNumber)}`, lines: [String(d.title ?? ''), ...(d.duplicate ? ['Additional project, authorized'] : [])].filter(Boolean) };
+    case 'project_completed':
+      return {
+        icon,
+        title: `Project P-${String(d.number)} completed`,
+        lines: typeof d.outstandingCents === 'number' && d.outstandingCents > 0 ? [`Balance outstanding ${formatMoney(d.outstandingCents)}`] : ['Paid in full'],
+      };
+    case 'change_order_approved':
+      return {
+        icon,
+        title: `Change order CO-${String(d.number)} approved on P-${String(d.projectNumber)}`,
+        lines: [`${String(d.title ?? '')} · ${formatSignedUsd(Number(d.totalCents))}`, `Revised contract ${formatMoney(Number(d.revisedContractCents))}`],
+      };
     case 'updated': {
       const changes = (d.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
       return {

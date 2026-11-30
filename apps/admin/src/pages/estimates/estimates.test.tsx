@@ -104,6 +104,7 @@ function detail(versions: EstimateVersionDetail[], extra: Partial<EstimateDetail
     },
     versions: versions.map((v) => ({ id: v.id, version: v.version, status: v.status, totalCents: v.totals.totalCents, validUntil: v.content.validUntil, expired: v.expired, issuedAt: v.issuedAt, acceptedAt: null, createdAt: v.createdAt, updatedAt: v.updatedAt })),
     events: [{ id: '1', kind: 'created', version: 1, occurredAt: '2026-11-20T12:00:00Z', actor: { id: ME, fullName: 'Olivia Owner' }, details: {} }],
+    projects: [],
   };
 }
 

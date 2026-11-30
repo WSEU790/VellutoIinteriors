@@ -16,6 +16,7 @@ import {
 } from '@velluto/shared';
 import { withTransaction, type Queryable } from '../db/transaction.js';
 import { renderProposalPdf } from './pdf.js';
+import { projectRefsWhere } from '../projects/store.js';
 import { recordAudit } from '../identity/audit.js';
 import type { AuthContext, RequestMeta } from '../identity/service.js';
 import { findCustomer, findProperty } from '../customers/store.js';
@@ -203,7 +204,11 @@ export class EstimateService {
   async get(id: string): Promise<EstimateDetailResponse> {
     const row = await findEstimate(this.pool, id, this.options.timeZone);
     if (!row) throw new HttpError(404, 'Estimate not found.');
-    const [versions, events] = await Promise.all([listVersionSummaries(this.pool, id, this.options.timeZone), listEvents(this.pool, id)]);
+    const [versions, events, projects] = await Promise.all([
+      listVersionSummaries(this.pool, id, this.options.timeZone),
+      listEvents(this.pool, id),
+      projectRefsWhere(this.pool, 'estimate_id', id),
+    ]);
     return {
       estimate: {
         ...toListItem(row),
@@ -214,6 +219,7 @@ export class EstimateService {
       },
       versions,
       events,
+      projects,
     };
   }
 

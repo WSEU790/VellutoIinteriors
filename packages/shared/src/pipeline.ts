@@ -4,6 +4,7 @@
  */
 import type { CustomerRef } from './customers.js';
 import type { LeadSourceRef, LostReason, PersonRef } from './leads.js';
+import type { ProjectRef } from './projects.js';
 
 export const OPPORTUNITY_STATUSES = ['open', 'won', 'lost'] as const;
 export type OpportunityStatus = (typeof OPPORTUNITY_STATUSES)[number];
@@ -24,6 +25,9 @@ export const OPPORTUNITY_ACTIVITY_KINDS = [
   'estimate_issued',
   'estimate_accepted',
   'estimate_declined',
+  'project_created',
+  'project_completed',
+  'change_order_approved',
 ] as const;
 export type OpportunityActivityKind = (typeof OPPORTUNITY_ACTIVITY_KINDS)[number];
 
@@ -88,6 +92,8 @@ export interface OpportunityDetailResponse {
   activities: OpportunityActivity[];
   /** Estimates for this job, newest first (Milestone 6). */
   estimates: OpportunityEstimate[];
+  /** Projects started from its accepted estimates, newest first (Milestone 7). */
+  projects: ProjectRef[];
 }
 
 export interface OpportunityEstimate {

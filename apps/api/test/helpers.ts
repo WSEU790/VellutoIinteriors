@@ -8,6 +8,7 @@ import { IdentityService } from '../src/identity/service.js';
 import { CustomerService } from '../src/customers/service.js';
 import { PipelineService } from '../src/pipeline/service.js';
 import { EstimateService } from '../src/estimates/service.js';
+import { ProjectService } from '../src/projects/service.js';
 import { LeadService, type LeadWebhookPayload } from '../src/leads/service.js';
 import { MarketingService } from '../src/marketing/service.js';
 
@@ -49,6 +50,7 @@ export function servicesFor(pool: pg.Pool, config = testConfig()) {
     customers: new CustomerService(pool, leads, pipeline),
     pipeline,
     estimates: new EstimateService(pool, { timeZone: config.businessTimeZone }, pipeline),
+    projects: new ProjectService(pool, { timeZone: config.businessTimeZone }),
   };
 }
 

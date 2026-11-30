@@ -12,6 +12,7 @@ import { getMigrationStatus } from './db/migrator.js';
 import { CustomerService } from './customers/service.js';
 import { PipelineService } from './pipeline/service.js';
 import { EstimateService } from './estimates/service.js';
+import { ProjectService } from './projects/service.js';
 import { LeadService } from './leads/service.js';
 import { MarketingService } from './marketing/service.js';
 import { createNotifiers } from './notifications/notifier.js';
@@ -90,6 +91,7 @@ async function main() {
     customers: new CustomerService(pool, leads, pipeline),
     pipeline,
     estimates: new EstimateService(pool, { timeZone: config.businessTimeZone }, pipeline),
+    projects: new ProjectService(pool, { timeZone: config.businessTimeZone }),
     notifiers: createNotifiers(),
     identity,
     version,

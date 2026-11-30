@@ -11,6 +11,8 @@ import { customersRouter } from './customers/routes.js';
 import type { PipelineService } from './pipeline/service.js';
 import type { EstimateService } from './estimates/service.js';
 import { catalogRouter, estimatesRouter } from './estimates/routes.js';
+import type { ProjectService } from './projects/service.js';
+import { projectsRouter, vendorsRouter } from './projects/routes.js';
 import { opportunitiesRouter, pipelineRouter } from './pipeline/routes.js';
 import type { LeadService } from './leads/service.js';
 import type { MarketingService } from './marketing/service.js';
@@ -35,6 +37,7 @@ export interface AppDeps {
   customers: CustomerService;
   pipeline: PipelineService;
   estimates: EstimateService;
+  projects: ProjectService;
   notifiers: LeadNotifier[];
   identity: IdentityService;
   /** Override sign-in rate limits (tests only; production uses the defaults). */
@@ -132,6 +135,8 @@ export function createApp(deps: AppDeps): Express {
   app.use('/api/opportunities', csrf, session, opportunitiesRouter(deps.pipeline));
   app.use('/api/catalog', csrf, session, catalogRouter(deps.estimates));
   app.use('/api/estimates', csrf, session, estimatesRouter(deps.estimates));
+  app.use('/api/projects', csrf, session, projectsRouter(deps.projects));
+  app.use('/api/vendors', csrf, session, vendorsRouter(deps.projects));
   app.use('/api/marketing', csrf, session, marketingRouter(deps.marketing));
   app.use('/api/auth', csrf, session, authRouter(deps.identity, config.session, deps.authRateLimits));
   app.use('/api/users', csrf, session, usersRouter(deps.identity));

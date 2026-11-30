@@ -3,6 +3,7 @@
  * See docs/CUSTOMERS.md.
  */
 import type { LeadSourceRef, LeadStatus, PersonRef } from './leads.js';
+import type { ProjectRef } from './projects.js';
 
 export const CUSTOMER_KINDS = ['individual', 'business'] as const;
 export type CustomerKind = (typeof CUSTOMER_KINDS)[number];
@@ -121,6 +122,8 @@ export interface CustomerDetailResponse {
   leads: CustomerLeadSummary[];
   /** The customer's opportunities, open first. */
   opportunities: CustomerOpportunitySummary[];
+  /** The customer's projects, newest first (Milestone 7). */
+  projects: ProjectRef[];
   history: CustomerHistoryEntry[];
   possibleDuplicates: (CustomerRef & { matchedOn: ('email' | 'phone')[] })[];
 }
