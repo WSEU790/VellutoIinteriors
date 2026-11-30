@@ -191,7 +191,7 @@ export function EstimateEditor({
     }));
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
+    <div className="grid gap-6 2xl:grid-cols-[1fr_20rem]">
       <div className="min-w-0 space-y-6">
         <section className="card space-y-4 p-5" aria-label="Proposal details">
           <Field label="Proposal title" value={content.title} onChange={(e) => update((c) => ({ ...c, title: e.target.value }))} error={fieldErrors.title} />
@@ -304,7 +304,7 @@ export function EstimateEditor({
                     <th scope="col" className="w-24 pb-2 font-normal">
                       Quantity
                     </th>
-                    <th scope="col" className="w-20 pb-2 font-normal">
+                    <th scope="col" className="w-28 pb-2 font-normal">
                       Unit
                     </th>
                     <th scope="col" className="w-28 pb-2 text-right font-normal">
@@ -563,24 +563,38 @@ export function EstimateEditor({
         </section>
       </div>
 
-      <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
-        <section className="card p-5" aria-label="Totals">
-          <h2 className="section-title mb-3">Proposed total</h2>
+      {/* Wide screens: a side panel. Otherwise: a bar pinned to the bottom of the window, so the total and Save stay in reach. */}
+      <aside className="sticky bottom-3 z-20 space-y-4 2xl:bottom-auto 2xl:top-20 2xl:self-start">
+        <section className="card flex flex-wrap items-center gap-x-5 gap-y-2 p-4 shadow-2xl shadow-black/60 2xl:block 2xl:p-5 2xl:shadow-none" aria-label="Totals">
+          <h2 className="section-title mb-3 hidden 2xl:block">Proposed total</h2>
           <dl className="space-y-1.5 text-sm">
-            <Row label="Subtotal" value={formatUsd(totals.subtotalCents)} />
-            {totals.discountCents > 0 && <Row label={content.discount.label || 'Discount'} value={`−${formatUsd(totals.discountCents)}`} />}
-            {content.taxRateBp > 0 && <Row label={`Tax (${bpToInput(content.taxRateBp)}%)`} value={formatUsd(totals.taxCents)} />}
-            <div className="flex items-baseline justify-between border-t border-white/[0.08] pt-2">
+            <div className="hidden 2xl:block">
+              <Row label="Subtotal" value={formatUsd(totals.subtotalCents)} />
+            </div>
+            {totals.discountCents > 0 && (
+              <div className="hidden 2xl:block">
+                <Row label={content.discount.label || 'Discount'} value={`−${formatUsd(totals.discountCents)}`} />
+              </div>
+            )}
+            {content.taxRateBp > 0 && (
+              <div className="hidden 2xl:block">
+                <Row label={`Tax (${bpToInput(content.taxRateBp)}%)`} value={formatUsd(totals.taxCents)} />
+              </div>
+            )}
+            <div className="flex items-baseline justify-between gap-4 2xl:border-t 2xl:border-white/[0.08] 2xl:pt-2">
               <dt className="text-ivory-muted">Total</dt>
               <dd className="font-display text-3xl font-light tabular text-ivory">{formatUsd(totals.totalCents)}</dd>
             </div>
           </dl>
+          <p className={`min-w-0 flex-1 truncate text-xs 2xl:hidden ${problems.length ? 'text-ivory-muted' : 'text-teal-300'}`}>
+            {problems.length ? `Before issuing: ${problems[0]}${problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}` : 'Ready to issue.'}
+          </p>
           {error && (
-            <div className="mt-3">
+            <div className="w-full 2xl:mt-3">
               <Alert tone="error">{error}</Alert>
             </div>
           )}
-          <div className="mt-4 flex flex-col gap-2">
+          <div className="flex gap-2 2xl:mt-4 2xl:flex-col">
             <button type="button" className="btn-primary" disabled={busy || !dirty} onClick={() => void save()}>
               {busy && <Spinner />}
               {dirty ? 'Save draft' : 'Saved'}
@@ -590,7 +604,7 @@ export function EstimateEditor({
             </button>
           </div>
         </section>
-        <section className="card p-5" aria-label="Before issuing">
+        <section className="card hidden p-5 2xl:block" aria-label="Before issuing">
           <h2 className="section-title mb-2">Before issuing</h2>
           {problems.length === 0 ? (
             <p className="text-sm text-teal-300">Ready to issue.</p>
