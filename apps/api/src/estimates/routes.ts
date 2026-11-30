@@ -49,7 +49,7 @@ export function catalogRouter(estimates: EstimateService) {
 }
 
 /** Estimates under /api/estimates (see docs/ESTIMATES.md). */
-export function estimatesRouter(estimates: EstimateService, renderPdf?: (id: string, version: number) => Promise<{ buffer: Buffer; filename: string }>) {
+export function estimatesRouter(estimates: EstimateService) {
   const router = Router();
   router.use(noStore());
 
@@ -154,21 +154,17 @@ export function estimatesRouter(estimates: EstimateService, renderPdf?: (id: str
     }),
   );
 
-  if (renderPdf) {
-    router.get(
-      '/:id/versions/:version/pdf',
-      requirePermission('estimates:read'),
-      handle(async (req, res) => {
-        const version = versionOf(req.params.version);
-        const pdf = await renderPdf(req.params.id!, version);
-        await estimates.recordPdf(req.auth!, req.params.id!, version, requestMeta(req));
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${pdf.filename}"`);
-        res.setHeader('Cache-Control', 'private, no-store');
-        res.send(pdf.buffer);
-      }),
-    );
-  }
+  router.get(
+    '/:id/versions/:version/pdf',
+    requirePermission('estimates:read'),
+    handle(async (req, res) => {
+      const pdf = await estimates.pdf(req.auth!, req.params.id!, versionOf(req.params.version), requestMeta(req));
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${pdf.filename}"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(pdf.buffer);
+    }),
+  );
 
   return router;
 }

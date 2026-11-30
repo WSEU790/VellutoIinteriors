@@ -14,7 +14,8 @@ import {
   type EstimateVersionDetail,
   type ProposalSnapshot,
 } from '@velluto/shared';
-import { withTransaction } from '../db/transaction.js';
+import { withTransaction, type Queryable } from '../db/transaction.js';
+import { renderProposalPdf } from './pdf.js';
 import { recordAudit } from '../identity/audit.js';
 import type { AuthContext, RequestMeta } from '../identity/service.js';
 import { findCustomer, findProperty } from '../customers/store.js';
@@ -507,9 +508,31 @@ export class EstimateService {
     return this.get(id);
   }
 
-  /** Records that a PDF was produced (who, when, which version). */
-  async recordPdf(auth: AuthContext, id: string, version: number, meta: RequestMeta): Promise<void> {
-    await insertEvent(this.pool, { estimateId: id, version, kind: 'pdf_generated', actorId: auth.user.id, meta });
+  /**
+   * The proposal PDF for a version. Issued versions print their frozen
+   * snapshot; a draft previews with today's details and a DRAFT watermark.
+   * Each one is recorded in the trail.
+   */
+  async pdf(auth: AuthContext, id: string, version: number, meta: RequestMeta): Promise<{ buffer: Buffer; filename: string }> {
+    const row = await findEstimate(this.pool, id, this.options.timeZone);
+    const v = row ? await findVersion(this.pool, id, version, this.options.timeZone) : null;
+    if (!row || !v) throw new HttpError(404, 'Estimate version not found.');
+    const detail = await this.detailOf(this.pool, row, v);
+    const buffer = await renderProposalPdf({
+      estimateNumber: row.number,
+      version: v.version,
+      status: v.status,
+      expired: v.expired,
+      content: detail.content,
+      totals: detail.totals,
+      snapshot: v.snapshot ?? (await this.snapshotFor(this.pool, auth, row, v)),
+      date: v.issued_at?.toISOString() ?? new Date().toISOString(),
+      acceptance: detail.acceptance,
+      timeZone: this.options.timeZone,
+    });
+    await insertEvent(this.pool, { estimateId: id, version, kind: 'pdf_generated', actorId: auth.user.id, meta, details: { status: v.status, bytes: buffer.length } });
+    const suffix = v.status === 'draft' ? '-DRAFT' : v.status === 'accepted' ? '-ACCEPTED' : '';
+    return { buffer, filename: `Velluto-Proposal-${estimateNumber(row.number)}-v${v.version}${suffix}.pdf` };
   }
 
   // ---------------------------------------------------------------------------
@@ -539,7 +562,7 @@ export class EstimateService {
     if (!hasPermission(auth.user.role, 'pipeline:write')) throw new HttpError(403, "You don't have permission to update the sales pipeline.");
   }
 
-  private async snapshotFor(db: Db, auth: AuthContext, row: EstimateRow, v: VersionRow): Promise<ProposalSnapshot> {
+  private async snapshotFor(db: Queryable, auth: AuthContext, row: EstimateRow, v: VersionRow): Promise<ProposalSnapshot> {
     const [customer, settings] = await Promise.all([findCustomer(db, row.customer_id), getSettings(db)]);
     const property = propertyOf(v);
     return {

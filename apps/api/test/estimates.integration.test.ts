@@ -370,6 +370,35 @@ describe.skipIf(!TEST_DATABASE_URL)('estimates and proposals (PostgreSQL)', () =
     });
   });
 
+  describe('proposal PDFs', () => {
+    const binary = (res: request.Response, cb: (err: Error | null, body: Buffer) => void) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    };
+
+    it('serves the PDF of any version to readers, and records each one in the trail', async () => {
+      const list = (await as('books').get('/api/estimates?q=E-1001&status=all').expect(200)).body as EstimateListResponse;
+      const id = list.items[0]!.id;
+      await as('field').get(`/api/estimates/${id}/versions/2/pdf`).expect(403);
+      const res = await as('books').get(`/api/estimates/${id}/versions/2/pdf?download=1`).buffer(true).parse(binary).expect(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.headers['content-disposition']).toBe('attachment; filename="Velluto-Proposal-E-1001-v2-ACCEPTED.pdf"');
+      expect(res.headers['cache-control']).toBe('private, no-store');
+      expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+      const superseded = await as('books').get(`/api/estimates/${id}/versions/1/pdf`).buffer(true).parse(binary).expect(200);
+      expect(superseded.headers['content-disposition']).toBe('inline; filename="Velluto-Proposal-E-1001-v1.pdf"');
+      await as('books').get(`/api/estimates/${id}/versions/9/pdf`).expect(404);
+
+      const events = ((await as('books').get(`/api/estimates/${id}`).expect(200)).body as EstimateDetailResponse).events;
+      expect(events.slice(0, 2).map((e) => [e.kind, e.version, e.actor?.id])).toEqual([
+        ['pdf_generated', 1, people.books!.id],
+        ['pdf_generated', 2, people.books!.id],
+      ]);
+      expect(events[1]!.details).toMatchObject({ status: 'accepted', bytes: expect.any(Number) });
+    });
+  });
+
   describe('declines, expiry and voids', () => {
     let k: Awaited<ReturnType<typeof job>>;
     const issueSimple = async (id: string, validUntil: string) => {
