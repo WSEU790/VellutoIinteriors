@@ -1,5 +1,7 @@
 # Projects and Operations (Milestone 7)
 
+> **Status: delivered.** See the [roadmap](ROADMAP.md#milestone-7-projects-and-operations-complete) for the summary and [Rules settled during implementation](#rules-settled-during-implementation) for details decided while building it.
+
 This document designs **Project Management** (module 6): turning an accepted estimate into a job the team delivers. It covers:
 
 - scope, milestones, tasks and the installation schedule;
@@ -135,11 +137,11 @@ The API scopes field crew to their assigned projects and removes prices, costs a
 
 | Area | Endpoints (permission) |
 | --- | --- |
-| Projects | `GET /api/projects` (read, or field crew: assigned only) · `POST /api/projects` from an accepted estimate (write; a second project needs `authorizeDuplicate` with a reason and `projects:manage`) · `GET /api/projects/:id` · `PATCH /api/projects/:id` (write) · `POST …/status` (write; cancel and reopen need manage) · `POST …/complete` (write) |
-| Team and schedule | `POST/DELETE …/members` · `POST/PATCH …/milestones` · `POST/PATCH …/tasks` (field crew: their own tasks' status) · `POST/PATCH …/schedule` (overlap check) |
+| Projects | `GET /api/projects` (read, or field crew: assigned only) · `POST /api/projects` from an accepted estimate (write; a second project needs `authorizeDuplicate` with a reason and `projects:manage`) · `GET /api/projects/people` (write) · `GET /api/projects/:id` · `PATCH /api/projects/:id` (write) · `POST …/status` (write) · `POST …/complete` (write) · `POST …/cancel`, `…/reopen` with a reason (manage) |
+| Team and schedule | `POST …/members`, `DELETE …/members/:userId` · `POST/PATCH …/milestones` · `POST/PATCH …/tasks` (field crew: their own tasks' status) · `POST/PATCH …/schedule` (overlap check; `confirmOverlap` books anyway) |
 | Procurement | `GET/POST/PATCH /api/vendors` · `POST/PATCH …/materials` (write) |
-| Change orders | `POST …/change-orders` · `PUT …/change-orders/:n` (draft) · `POST …/send`, `…/approve`, `…/reject`, `…/void` · `GET …/pdf` |
-| Money | `PATCH …/payment-items/:id` (due date, milestone) · `POST …/payments`, `…/payments/:id/void` (payments:write) · `PUT …/budget`, `POST …/costs`, `…/costs/:id/void` (financials) |
+| Change orders | `POST …/change-orders` · `GET …/change-orders/:n` (read) · `PUT …/change-orders/:n` (draft) · `POST …/send`, `…/approve`, `…/reject`, `…/void` · `GET …/pdf` (read) |
+| Money | `PATCH …/payment-items/:id` (due date, milestone; write or payments:write) · `POST …/payments` (`confirmOverpayment` for more than the balance), `…/payments/:id/void` (payments:write) · `PUT …/budget`, `POST …/costs`, `…/costs/:id/void` (financials) |
 | Progress | `POST …/updates`, with references (write, or field crew on their projects) |
 | Reports | `GET /api/projects/report` (financials): revenue, costs, profit, margin and outstanding per project, with totals |
 
@@ -164,7 +166,21 @@ Estimate and opportunity responses gain their projects.
 - **Estimate page:** *Create project* once accepted, or a link to the project.
 - **Opportunity page:** the projects card.
 
-## Implementation steps
+## Rules settled during implementation
+
+- **Credits** (negative change orders) reduce the balance: they come off the final payment first, then the latest charges. A change order billed on approval keeps its own charge.
+- **When a payment is due:** on its due date if one is set; otherwise when its linked milestone is complete; otherwise the deposit at once, progress payments once dated or linked, and the final payment (and change orders billed with it) when the project is completed. Payments not linked to an item count against the earliest open items.
+- **Overpayment:** recording more than the outstanding balance needs a confirmation.
+- **Approving a change order** moves the target completion date by its schedule impact, when a target date is set. Material lines with a positive price become procurement items.
+- **Cancelling a project** voids its draft and sent change orders. Payments and costs stay on record and can still be recorded.
+- **Reopening:** a completed project returns to the punch list; the earlier sign-off stays in its trail. A cancelled one returns to planning.
+- **Completed or cancelled projects** are locked for work (tasks, visits, materials, change orders). Payments and costs can still be recorded, and progress updates posted on a completed project.
+- **Assigning work** (a task, a visit) to someone who isn't on the project adds them to the team.
+- **Field crew** update the status of tasks and punch items assigned to them and post updates. They don't create tasks.
+- **Project numbers** can have gaps: a refused insert still uses up a number.
+- **Issuing** a new estimate on an opportunity that already has an accepted estimate leaves the opportunity's value alone.
+
+## Implementation steps (all delivered)
 
 1. This design.
 2. Migration `0007` with its triggers, changelog, and an upgrade test from a Milestone 6 database.

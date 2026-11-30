@@ -59,6 +59,7 @@ Rules:
 - New tables; one check constraint widened. Recreating it scans `opportunity_activities` once, which is quick.
 - No existing data changes. Estimates and acceptances are only read.
 - A refused `projects` insert still uses up a project number, so numbers can have gaps.
+- Opportunity values are not recalculated. Where Milestone 6 accepted two estimates on one opportunity, the stored value is the latest acceptance; see [DEPLOYMENT.md](../docs/DEPLOYMENT.md#upgrading-to-milestone-7-projects-and-operations) for a query that finds them.
 
 ---
 

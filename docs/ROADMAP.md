@@ -10,7 +10,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline ([design](CUSTOMERS.md)) | 3 Customer Management | ✅ Done |
 | 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons ([design](PIPELINE.md)) | 4 Sales Pipeline | ✅ Done |
 | 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance ([design](ESTIMATES.md)) | 5 Estimates and Proposals | ✅ Done |
-| 7 | **Projects**: projects from accepted proposals, phases and milestones, status and completion tracking ([design](PROJECTS.md)) | 6 Project Management | In progress |
+| 7 | **Projects**: projects from accepted proposals, milestones and tasks, scheduling and crews, change orders, procurement, payments and costs, completion ([design](PROJECTS.md)) | 6 Project Management | ✅ Done |
 | 8 | **Payments**: deposits, progress-payment schedules, recorded payments, outstanding balances, statements | 7 Payments and Deposits | Planned |
 | 9 | **Scheduling and tasks**: calendar, consultations and site visits, crew assignments, task lists and reminders | 8 Scheduling and Tasks | Planned |
 | 10 | **Files and documents**: uploads per customer and project, photo galleries, contracts, access control | 10 File and Document Management | Planned |
@@ -19,6 +19,29 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 7: Projects and operations (complete)
+
+Delivered (design: [PROJECTS.md](PROJECTS.md)):
+
+- migration `0007`:
+  - projects (`P-1001`…) linked to their customer, opportunity, estimate, accepted version and property, with a **frozen original contract**
+  - scope copied from the acceptance, change orders (`CO-1`…) with lines and approvals, a billing schedule and payments, budgets and a cost ledger
+  - milestones, tasks and punch items, installation visits and crew, team members, materials and vendors, progress updates with links, and an append-only trail
+- **database-enforced rules:**
+  - a project must match an accepted version of its estimate, its customer and opportunity, and the accepted total
+  - one project per estimate unless an owner or administrator authorizes another with a reason (a partial unique index)
+  - scope, approvals, updates and the trail are append-only; change orders are frozen once sent and only move forward
+  - payment amounts never change; payments and costs are never edited or deleted, only voided with a reason
+- **opportunity value:** the sum of its accepted estimates. A second acceptance on the same opportunity needs a confirmation that it is additional work. Change orders don't change it.
+- **one shared calculation** for change orders (credits allowed), the reconciliation (original contract + approved change orders = revised contract = billing schedule; − payments = outstanding), payment status and profitability
+- six permissions: `projects:read`, `projects:write`, `projects:field` (field crew: their projects only, no prices or money), `projects:financials`, `payments:write` and `projects:manage`
+- **operations:** team, milestones, tasks, visits with a double-booking check, materials with order and receipt dates, vendors
+- **change orders:** draft, send (frozen), approve with signer and method (adds scope, a billing item and procurement, and moves the target date by the schedule impact), reject, void; a branded PDF for signature that shows how the contract total moves
+- **money:** billing schedule with due dates or milestones, payments with overpayment confirmation, budgets by category, costs including vendor credits, profitability and a report across projects
+- **completion:** the punch list, tasks and change orders must be settled and the customer's sign-off recorded; owners and administrators can cancel or reopen with a reason
+- **audit:** every step in the project trail with person, IP address and browser; key steps in the central audit log; project milestones on the opportunity timeline and the customer's history
+- **dashboard:** Project Management with list, vendors and profitability; the project page with overview, scope, schedule and tasks, materials, change orders, payments, costs and profit, punch list and completion, updates and history; *Create project* on accepted estimates; projects on opportunity and customer pages
 
 ## Milestone 6: Estimates and proposals (complete)
 

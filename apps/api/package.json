@@ -1,6 +1,6 @@
 {
   "name": "@velluto/api",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Velluto Growth Engine REST API: the single backend for the website and the CRM dashboard.",
   "type": "module",

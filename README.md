@@ -10,7 +10,7 @@ The repository holds three applications that share **one API and one PostgreSQL 
 | `apps/admin` | Private CRM dashboard for staff | http://localhost:5174/admin/ | `https://your-domain/admin/` |
 | `apps/api` | REST API and the only backend (Node.js, Express, PostgreSQL) | http://localhost:3001/api/health | `https://your-domain/api/…` |
 
-**Status: Milestones 1–6 are complete.**
+**Status: Milestones 1–7 are complete.**
 
 - **Foundation:** the API, migrations, health checks, logging, backups and tests.
 - **Identity and access:** staff sign-in, roles, invitations and the audit log.
@@ -31,6 +31,12 @@ The repository holds three applications that share **one API and one PostgreSQL 
   - exact totals with discounts and tax, and deposit, progress and final payment schedules
   - numbered revisions that can never be overwritten once issued (enforced by the database)
   - branded PDF proposals, and acceptance that wins the opportunity
+- **Projects and operations:**
+  - accepted estimates become projects that copy the accepted scope, upgrades and payment schedule; the estimate is never changed
+  - milestones, tasks, installation visits with crew (double bookings flagged), materials and vendors
+  - change orders documented and approved separately, reconciled with the original contract
+  - payments, job costs, budgets and profitability; punch list and completion sign-off
+  - field crew see only their own projects, without prices
 
 The remaining CRM modules follow milestone by milestone; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -203,6 +209,7 @@ The platform runs on a Linux VPS the business owns: Nginx in front of one Node.j
 - [Customers and properties](docs/CUSTOMERS.md): customer records, properties, lead conversion and the combined history
 - [Sales pipeline](docs/PIPELINE.md): opportunities, stages, the forecast, and how leads follow their opportunity
 - [Estimates and proposals](docs/ESTIMATES.md): the catalogue, versions, calculations, PDF proposals and acceptance
+- [Projects and operations](docs/PROJECTS.md): projects from accepted estimates, change orders, payments, costs and completion
 - [Schema changelog](db/SCHEMA_CHANGELOG.md): every database change and how to make one
 - [Deployment](docs/DEPLOYMENT.md): VPS setup, updates, backups and restores
 - [CRM integration](docs/CRM_INTEGRATION.md): the lead webhook, campaign tracking links and importing older leads

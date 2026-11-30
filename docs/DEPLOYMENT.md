@@ -55,6 +55,25 @@ Re-running the script is safe and is how you update. Each run:
 
 It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
 
+### Upgrading to Milestone 7 (projects and operations)
+
+Re-running the script takes the usual backup, then applies migration `0007_projects`. It adds the project tables and their triggers, and widens one check on `opportunity_activities`. No existing data changes, and existing sessions stay valid. Nothing in `.env` changes and no new packages are needed.
+
+Afterwards:
+
+- Invite field crew under **Settings & Users** with the *Field crew* role. They only see projects they are on.
+- Add the suppliers and subcontractors you order from under **Project Management → Vendors**.
+- Milestone 6 set an opportunity's value to its latest accepted estimate. From Milestone 7 it is the sum of its accepted estimates. Values already stored are not recalculated; this query lists opportunities with more than one accepted estimate so an owner can review them:
+
+  ```sql
+  SELECT o.title, o.value_cents, sum(a.total_cents) AS accepted_cents
+    FROM opportunities o
+    JOIN estimates e ON e.opportunity_id = o.id
+    JOIN estimate_versions v ON v.estimate_id = e.id AND v.status = 'accepted'
+    JOIN estimate_acceptances a ON a.version_id = v.id
+   GROUP BY o.id HAVING count(*) > 1;
+  ```
+
 ### Upgrading to Milestone 6 (estimates and proposals)
 
 Re-running the script takes the usual backup, then applies migration `0006_estimates`. It adds the estimate tables and their immutability triggers, a catalogue and one row of proposal settings. It also widens one check on `opportunity_activities`. No existing data changes, and existing sessions stay valid. `npm ci` installs the new PDF library (pdfkit) and the brand fonts; no system packages are needed.
