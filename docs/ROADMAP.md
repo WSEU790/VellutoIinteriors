@@ -9,7 +9,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution ([design](LEADS.md)) | 2 Lead Management · 11 Marketing and Lead Sources | ✅ Done |
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline ([design](CUSTOMERS.md)) | 3 Customer Management | ✅ Done |
 | 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons ([design](PIPELINE.md)) | 4 Sales Pipeline | ✅ Done |
-| 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance ([design](ESTIMATES.md)) | 5 Estimates and Proposals | In progress |
+| 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance ([design](ESTIMATES.md)) | 5 Estimates and Proposals | ✅ Done |
 | 7 | **Projects**: projects from accepted proposals, phases and milestones, status and completion tracking | 6 Project Management | Planned |
 | 8 | **Payments**: deposits, progress-payment schedules, recorded payments, outstanding balances, statements | 7 Payments and Deposits | Planned |
 | 9 | **Scheduling and tasks**: calendar, consultations and site visits, crew assignments, task lists and reminders | 8 Scheduling and Tasks | Planned |
@@ -19,6 +19,40 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 6: Estimates and proposals (complete)
+
+Delivered (design: [ESTIMATES.md](ESTIMATES.md)):
+
+- migration `0006`:
+  - a price catalogue and proposal settings
+  - estimates (`E-1001`…) with numbered versions, sections, lines and payment schedules
+  - append-only acceptances and an estimate trail
+- **database-enforced immutability:** once a version is issued, triggers refuse any change to it, its lines or its payment schedule, and only let its status move along the lifecycle. Every revision is kept.
+- **one shared calculation** (integer cents, half-up rounding) used by the API, the dashboard's live totals and the PDF:
+  - included lines, optional upgrades and alternatives;
+  - percentage or fixed discounts;
+  - tax on taxable lines after their share of the discount;
+  - payment schedules whose final payment is always the balance.
+- three permissions: `estimates:read` (everyone but field crew), `estimates:write` (sales, owners, administrators) and `estimates:manage` (catalogue prices and terms: owners and administrators)
+- **lifecycle:**
+  - create from an opportunity with the business's default terms, tax, validity and schedule, then edit the draft;
+  - issue: the opportunity takes the value and can move to *Estimate sent*;
+  - revise, which supersedes the previous version when issued;
+  - record acceptance with the customer's choices: totals and payment amounts are frozen, and the opportunity and its lead are won;
+  - record a decline, or void;
+  - accepting after the expiry date needs an explicit confirmation.
+- **PDF proposals** generated on the server (pdfkit) in the website's typefaces:
+  - cover, scope and selections, investment summary, payment schedule, terms, and an acceptance page with signatures;
+  - drafts, superseded, declined and expired versions are watermarked; accepted ones are stamped with the signer and the choices.
+- **audit trail:**
+  - every step is recorded in the estimate's trail with the person, IP address and browser, including each PDF produced;
+  - issued, accepted, declined, void, catalogue and settings changes also go to the central audit log;
+  - estimate events appear on the opportunity's timeline and in the customer's history.
+- **dashboard:**
+  - estimate list; draft editor with live totals and an issue checklist; issued, accepted and superseded views;
+  - acceptance dialog with the customer's choices and a live total;
+  - Catalogue and Proposal settings; an Estimates card on each opportunity.
 
 ## Milestone 5: Sales pipeline (complete)
 
@@ -131,5 +165,10 @@ Not in scope: CRM modules, sign-in (Milestone 2) and production deployment.
 - **Off-site backups.** Choose where nightly backups are copied (a second VPS, a NAS or an object store). See [DEPLOYMENT.md](DEPLOYMENT.md#backups).
 - **Session lengths.** Sessions end after 12 idle hours and 7 days at most (configurable). Confirm these suit staff who work from phones on site.
 - **Role responsibilities.** Each role's access to the business modules is settled as each module is built. Confirm who should be an owner and who an administrator.
+- **Proposal terms and tax.**
+  - The terms on proposals are a sample; have them reviewed by an attorney under **Estimates → Proposal settings**, including any notices Florida law requires for residential construction contracts.
+  - The default tax rate is 0%: confirm with your accountant which work and materials are taxable.
+  - Proposal contact details (phone, email, address, license) start empty and must be filled in before the first proposal is issued.
+- **Online acceptance.** Customers can't yet accept a proposal online; staff record acceptance, typically from the signed PDF. A secure acceptance link could follow email delivery (Milestone 11).
 - **Customer merging and unlinking.** Possible duplicate customers are flagged, but not merged. A lead linked to the wrong customer can't be unlinked from the dashboard yet. Say if either is needed before Milestone 5.
 - **Invitation delivery.** Until email arrives (Milestone 11), invite and reset links are shared by hand. Decide on the business's sending address before then.

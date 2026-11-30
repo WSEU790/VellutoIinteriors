@@ -55,6 +55,16 @@ Re-running the script is safe and is how you update. Each run:
 
 It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
 
+### Upgrading to Milestone 6 (estimates and proposals)
+
+Re-running the script takes the usual backup, then applies migration `0006_estimates`. It adds the estimate tables and their immutability triggers, a catalogue and one row of proposal settings. It also widens one check on `opportunity_activities`. No existing data changes, and existing sessions stay valid. `npm ci` installs the new PDF library (pdfkit) and the brand fonts; no system packages are needed.
+
+Before issuing the first proposal, an owner should:
+
+- fill in the business details under **Estimates → Proposal settings** (phone, email, address, license number);
+- replace the sample terms with terms reviewed by the company's attorney, and confirm the default tax rate (0%) with the accountant;
+- add the services, labor and materials priced most often under **Estimates → Catalogue**.
+
 ### Upgrading to Milestone 5 (sales pipeline)
 
 Re-running the script takes the usual backup, then applies migration `0005_pipeline`. It only adds tables (stages, opportunities and their timeline) and seeds five stages; no existing data changes. Existing sessions stay valid. Nothing in `.env` changes.

@@ -116,6 +116,15 @@ Changes to existing endpoints:
 - **Settings → Pipeline stages** (owners and administrators): add, rename, reorder, set probabilities, deactivate.
 - **Dashboard home:** a pipeline card with open value, weighted forecast and what closes this month.
 
+## Estimates (from Milestone 6)
+
+An opportunity can have estimates ([ESTIMATES.md](ESTIMATES.md)):
+
+- issuing one sets the opportunity's value to the proposal total, and can move it to a chosen stage;
+- accepting one wins the opportunity at the accepted total, and its lead follows.
+
+The opportunity page lists its estimates, and estimate events appear on its timeline.
+
 ## Not in this milestone
 
 - Custom fields and several pipelines (for example a separate one for maintenance contracts).

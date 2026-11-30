@@ -164,6 +164,13 @@ Colours follow the brand tokens: onyx text, champagne gold `#b89a64` for rules a
   - **Accepted:** the acceptance record and the frozen totals.
 - **Opportunity page:** an Estimates card with *New estimate*.
 
+## Notes from the build
+
+- **An estimate's title** follows the title of its latest saved draft, so lists show the current proposal title.
+- **On screens narrower than 1536px**, the editor's totals become a bar pinned to the bottom of the window, so the editor gets the full width.
+- **Fonts:** the PDF embeds the latin and latin-ext subsets of both typefaces and switches automatically, so names like Łukasz print correctly. Characters outside Latin scripts (for example Chinese) are not covered.
+- **A draft's PDF** previews with today's customer and business details. An issued version always prints the snapshot taken when it was issued.
+
 ## Implementation steps
 
 Each step leaves the application runnable and tested.
