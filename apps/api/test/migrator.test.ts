@@ -289,6 +289,61 @@ describe.skipIf(!TEST_DATABASE_URL)('migrating a real PostgreSQL database', () =
     await expect(pool.query(`INSERT INTO pipeline_stages (name, position, probability) VALUES (' qualified', 60, 10)`)).rejects.toThrow(/pipeline_stages_active_name/);
   });
 
+  it('upgrades a Milestone 5 database through 0006 and freezes issued estimate versions in the database itself', async () => {
+    const pool = poolFor();
+    const m5 = await fixtures({});
+    for (const f of ['0001_baseline_leads.sql', '0002_identity_access.sql', '0003_leads_and_sources.sql', '0004_customers.sql', '0005_pipeline.sql']) {
+      await writeFile(path.join(m5, f), await readFile(path.join(REPO_MIGRATIONS, f), 'utf8'));
+    }
+    await migrate(pool, m5);
+    const { rows: [c] } = await pool.query(`INSERT INTO customers (name, email) VALUES ('Ana Lopez', 'ana@example.com') RETURNING id`);
+    const { rows: [o] } = await pool.query(`INSERT INTO opportunities (customer_id, title, stage_id) VALUES ($1, 'Kitchen', (SELECT id FROM pipeline_stages ORDER BY position LIMIT 1)) RETURNING id`, [c.id]);
+    await pool.query(`INSERT INTO opportunity_activities (opportunity_id, kind) VALUES ($1, 'created')`, [o.id]);
+    await expect(pool.query(`INSERT INTO opportunity_activities (opportunity_id, kind) VALUES ($1, 'estimate_issued')`, [o.id])).rejects.toThrow(/kind_check/);
+
+    await migrate(pool, REPO_MIGRATIONS);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM opportunity_activities`)).rows[0].n).toBe(1);
+    await pool.query(`INSERT INTO opportunity_activities (opportunity_id, kind) VALUES ($1, 'estimate_issued')`, [o.id]);
+    const { rows: [settings] } = await pool.query(`SELECT business_name, default_tax_rate_bp, default_payment_schedule FROM estimate_settings`);
+    expect(settings).toMatchObject({ business_name: 'Velluto Interiors LLC', default_tax_rate_bp: 0 });
+    expect(settings.default_payment_schedule.map((p: { kind: string }) => p.kind)).toEqual(['deposit', 'progress', 'final']);
+
+    // A draft version with one line, then issued.
+    const { rows: [e] } = await pool.query(`INSERT INTO estimates (opportunity_id, customer_id, title) VALUES ($1, $2, 'Kitchen') RETURNING id, number`, [o.id, c.id]);
+    expect(e.number).toBe(1001);
+    const { rows: [v] } = await pool.query(`INSERT INTO estimate_versions (estimate_id, version, title) VALUES ($1, 1, 'Kitchen') RETURNING id`, [e.id]);
+    const { rows: [s] } = await pool.query(`INSERT INTO estimate_sections (version_id, position, kind, title) VALUES ($1, 0, 'included', 'Cabinetry') RETURNING id`, [v.id]);
+    await pool.query(`INSERT INTO estimate_items (version_id, section_id, position, kind, name, quantity, unit, unit_price_cents) VALUES ($1, $2, 0, 'custom', 'Cabinets', 1, 'lot', 2000000)`, [v.id, s.id]);
+    await expect(pool.query(`INSERT INTO estimate_versions (estimate_id, version, title) VALUES ($1, 2, 'Second draft')`, [e.id])).rejects.toThrow(/one_draft/);
+    await expect(pool.query(`UPDATE estimate_versions SET status = 'accepted' WHERE id = $1`, [v.id])).rejects.toThrow(/can only be issued/);
+    await pool.query(
+      `UPDATE estimate_versions SET status = 'issued', issued_at = now(), valid_until = current_date + 30,
+              subtotal_cents = 2000000, discount_cents = 0, tax_cents = 0, total_cents = 2000000, snapshot = '{}' WHERE id = $1`,
+      [v.id],
+    );
+
+    // Frozen: content, lines and deletion are refused; only lifecycle status changes pass.
+    await expect(pool.query(`UPDATE estimate_versions SET total_cents = 1 WHERE id = $1`, [v.id])).rejects.toThrow(/was issued and cannot be changed/);
+    await expect(pool.query(`UPDATE estimate_items SET unit_price_cents = 1 WHERE version_id = $1`, [v.id])).rejects.toThrow(/cannot be changed/);
+    await expect(pool.query(`INSERT INTO estimate_items (version_id, section_id, position, kind, name, quantity, unit, unit_price_cents) VALUES ($1, $2, 1, 'custom', 'Extra', 1, 'each', 5)`, [v.id, s.id])).rejects.toThrow(/only be added to a draft/);
+    await expect(pool.query(`DELETE FROM estimate_sections WHERE version_id = $1`, [v.id])).rejects.toThrow(/cannot be changed/);
+    await expect(pool.query(`DELETE FROM estimate_versions WHERE id = $1`, [v.id])).rejects.toThrow(/cannot be deleted/);
+    await expect(pool.query(`UPDATE estimate_versions SET status = 'draft', issued_at = NULL WHERE id = $1`, [v.id])).rejects.toThrow(/cannot be changed|cannot go from/);
+    await pool.query(`UPDATE estimate_versions SET status = 'superseded', superseded_at = now() WHERE id = $1`, [v.id]);
+    await expect(pool.query(`UPDATE estimate_versions SET status = 'accepted', superseded_at = NULL WHERE id = $1`, [v.id])).rejects.toThrow(/cannot go from superseded to accepted/);
+
+    // A revision draft can be discarded, children and all.
+    const { rows: [v2] } = await pool.query(`INSERT INTO estimate_versions (estimate_id, version, title) VALUES ($1, 2, 'Revision') RETURNING id`, [e.id]);
+    const { rows: [s2] } = await pool.query(`INSERT INTO estimate_sections (version_id, position, kind, title) VALUES ($1, 0, 'included', 'Cabinetry') RETURNING id`, [v2.id]);
+    await pool.query(`INSERT INTO estimate_items (version_id, section_id, position, kind, name, quantity, unit, unit_price_cents) VALUES ($1, $2, 0, 'custom', 'Cabinets', 1, 'lot', 2100000)`, [v2.id, s2.id]);
+    await pool.query(`DELETE FROM estimate_versions WHERE id = $1`, [v2.id]);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM estimate_items`)).rows[0].n).toBe(1);
+
+    // The trail is append-only.
+    await pool.query(`INSERT INTO estimate_events (estimate_id, version, kind) VALUES ($1, 1, 'created')`, [e.id]);
+    await expect(pool.query(`DELETE FROM estimate_events`)).rejects.toThrow(/append-only/);
+  });
+
   it('rolls back a failing migration completely and keeps earlier ones', async () => {
     const pool = poolFor();
     const dir = await fixtures({

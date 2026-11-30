@@ -20,6 +20,42 @@ Rules:
 
 ---
 
+## 0006_estimates (Milestone 6, 2026-11-30)
+
+**What:**
+
+- **`estimate_settings`:**
+  - one row: business name, tagline and contact details (empty until filled in; nothing is invented)
+  - default tax rate (0%), validity (30 days), sample terms (to be replaced after legal review) and a default payment schedule (30% deposit, 40% progress, balance on completion)
+- **`catalog_items`:**
+  - services, labor and materials with unit, unit price (cents) and a taxable flag
+  - optional unique code; deactivated, never deleted
+- **`estimates`:** number from 1001 (`E-1001`), opportunity and customer (both required), title, void details.
+- **`estimate_versions`:**
+  - numbered revisions with status `draft` → `issued` → `superseded` / `accepted` / `declined`
+  - content: title, introduction, terms, property, valid until, tax rate, discount
+  - frozen at issue: totals and a snapshot of client, property and business details
+  - at most one draft and one accepted version per estimate
+- **`estimate_sections`, `estimate_items`, `estimate_payments`:**
+  - a version's content: sections (`included`/`optional`/`choice`), lines (quantity `numeric(12,3)`, cents, taxable, selected)
+  - a payment schedule in which the final payment is always the balance
+- **`estimate_acceptances`:** append-only; signer, method, time, chosen lines, frozen totals and payment amounts.
+- **`estimate_events`:** append-only trail with actor, IP address and browser.
+- **Triggers:**
+  - `estimate_version_guard()` freezes a version's content once it leaves draft and allows only the lifecycle's status changes; only drafts can be deleted.
+  - `estimate_content_guard()` refuses changes to sections, lines and payments of non-draft versions.
+  - `reject_row_update()` (from 0003) guards acceptances and events.
+- **`opportunity_activities.kind`:** adds `estimate_issued`, `estimate_accepted`, `estimate_declined` (constraint dropped and recreated).
+
+**Why:** estimates and proposals. Design: [docs/ESTIMATES.md](../docs/ESTIMATES.md).
+
+**Impact:**
+
+- New tables; one check constraint widened. Recreating it scans `opportunity_activities` once, which is quick.
+- No existing data changes.
+
+---
+
 ## 0005_pipeline (Milestone 5, 2026-11-30)
 
 **What:**
