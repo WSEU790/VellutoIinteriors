@@ -83,8 +83,7 @@ export default function ProjectPage() {
   const tab = tabs.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'overview';
   const selectedCo = Number(params.get('co')) || null;
   const go = (t: Tab, extra: Record<string, string> = {}) => setParams(t === 'overview' ? new URLSearchParams(extra) : new URLSearchParams({ tab: t, ...extra }), { replace: true });
-  const props: TabProps = { data, act: (fn, s) => act(fn, s), people, me: user.id, open };
-  const actProps = { ...props, act: (fn: () => Promise<ProjectDetailResponse>, s: string) => quick(fn, s) };
+  const props: TabProps = { data, act, quick: async (fn, s) => void (await quick(fn, s)), people, me: user.id, open };
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -199,14 +198,14 @@ export default function ProjectPage() {
         </div>
       )}
 
-      {tab === 'overview' && <Overview {...actProps} />}
+      {tab === 'overview' && <Overview {...props} />}
       {tab === 'scope' && <ScopeTab {...props} />}
-      {tab === 'work' && <WorkTab {...actProps} />}
-      {tab === 'materials' && <MaterialsTab {...actProps} vendors={vendors} />}
+      {tab === 'work' && <WorkTab {...props} />}
+      {tab === 'materials' && <MaterialsTab {...props} vendors={vendors} />}
       {tab === 'change-orders' && <ChangeOrdersTab {...props} selected={selectedCo} onSelect={(n) => go('change-orders', n ? { co: String(n) } : {})} />}
       {tab === 'payments' && <PaymentsTab {...props} />}
       {tab === 'costs' && <CostsTab {...props} vendors={vendors} />}
-      {tab === 'punch' && <PunchAndCompletion {...props} quick={actProps.act} />}
+      {tab === 'punch' && <PunchAndCompletion {...props} />}
       {tab === 'updates' && <Updates {...props} />}
       {tab === 'history' && (
         <Card title="History">
@@ -363,7 +362,7 @@ function DetailsForm({ data, act, people, onDone }: Pick<TabProps, 'data' | 'act
   );
 }
 
-function Team({ data, act, people, open }: TabProps) {
+function Team({ data, quick, people, open }: TabProps) {
   const [form, setForm] = useState({ userId: '', role: 'installer' as MemberRole });
   const write = data.access.write && open;
   const candidates = people.filter((x) => !data.members.some((m) => m.user.id === x.id));
@@ -378,7 +377,7 @@ function Team({ data, act, people, open }: TabProps) {
               <span className="block text-xs text-ivory-dim">{MEMBER_ROLE_LABELS[m.role]}</span>
             </span>
             {write && m.user.id !== data.project.projectManager?.id && (
-              <button type="button" className="icon-btn" aria-label={`Remove ${m.user.fullName}`} onClick={() => void act(() => api('DELETE', `/api/projects/${data.project.id}/members/${m.user.id}`), `${m.user.fullName} removed from the team.`)}>
+              <button type="button" className="icon-btn" aria-label={`Remove ${m.user.fullName}`} onClick={() => void quick(() => api('DELETE', `/api/projects/${data.project.id}/members/${m.user.id}`), `${m.user.fullName} removed from the team.`)}>
                 <UserMinus className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
@@ -392,7 +391,7 @@ function Team({ data, act, people, open }: TabProps) {
           onSubmit={(e) => {
             e.preventDefault();
             const person = people.find((x) => x.id === form.userId);
-            void act(() => apiPost(`/api/projects/${data.project.id}/members`, form), `${person?.fullName ?? 'They'} added to the team.`).then(() => setForm({ userId: '', role: 'installer' }));
+            void quick(() => apiPost(`/api/projects/${data.project.id}/members`, form), `${person?.fullName ?? 'They'} added to the team.`).then(() => setForm({ userId: '', role: 'installer' }));
           }}
         >
           <SelectField label="Person" value={form.userId} onChange={(v) => setForm((f) => ({ ...f, userId: v }))} options={[{ value: '', label: 'Choose…' }, ...candidates.map((x) => ({ value: x.id, label: x.fullName }))]} />
@@ -411,7 +410,7 @@ function Team({ data, act, people, open }: TabProps) {
 // Punch list and completion
 // ---------------------------------------------------------------------------
 
-function PunchAndCompletion(props: TabProps & { quick: Act }) {
+function PunchAndCompletion(props: TabProps) {
   const { data, act, open } = props;
   const p = data.project;
   const punch = data.tasks.filter((t) => t.kind === 'punch');
@@ -423,10 +422,10 @@ function PunchAndCompletion(props: TabProps & { quick: Act }) {
         {punch.length === 0 && <p className="text-sm text-ivory-dim">No punch items. Add what remains to finish once installation is substantially done.</p>}
         <ul className="divide-y divide-white/[0.06]">
           {punch.map((t) => (
-            <TaskRow key={t.id} {...props} act={props.quick} task={t} />
+            <TaskRow key={t.id} {...props} task={t} />
           ))}
         </ul>
-        {data.access.write && open && <NewTaskForm {...props} act={props.quick} kind="punch" />}
+        {data.access.write && open && <NewTaskForm {...props} kind="punch" />}
       </Card>
       <Card title="Completion">
         {p.completion ? (

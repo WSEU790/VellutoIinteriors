@@ -278,7 +278,7 @@ export function describeProjectEvent(e: ProjectEvent): TimelineItem {
  */
 export function useAction() {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; fields: Record<string, string> } | null>(null);
+  const [error, setError] = useState<{ message: string; fields: Record<string, string>; apiMessage: string } | null>(null);
   const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setError(null);
@@ -286,7 +286,11 @@ export function useAction() {
       await fn();
       return true;
     } catch (err) {
-      setError(err instanceof ApiError ? { message: Object.values(err.fieldErrors)[0] ?? err.message, fields: err.fieldErrors } : { message: 'Something went wrong. Please try again.', fields: {} });
+      setError(
+        err instanceof ApiError
+          ? { message: Object.values(err.fieldErrors)[0] ?? err.message, fields: err.fieldErrors, apiMessage: err.message }
+          : { message: 'Something went wrong. Please try again.', fields: {}, apiMessage: 'Something went wrong. Please try again.' },
+      );
       return false;
     } finally {
       setBusy(false);

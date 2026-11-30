@@ -208,6 +208,37 @@ describe('project page', () => {
     expect(await screen.findByText('Project completed.')).toBeInTheDocument();
   });
 
+  it('keeps a refused visit in the form and books it once the overlap is confirmed', async () => {
+    const sent: Record<string, unknown>[] = [];
+    mockApi(
+      routes('project_manager', detail('project_manager'), {
+        [`POST /api/projects/${PID}/schedule`]: (body) => {
+          sent.push(body as Record<string, unknown>);
+          if (!(body as { confirmOverlap?: boolean }).confirmOverlap) {
+            const crew = 'Felix Field is booked for "Measure" on P-1002, Feb 1, 3:00 PM to Feb 1, 6:00 PM';
+            return jsonResponse({ error: `Double booking: ${crew}. Change the time or crew, or confirm the overlap.`, fieldErrors: { crew } }, 409);
+          }
+          return jsonResponse(detail('project_manager'));
+        },
+      }),
+    );
+    renderApp(`/projects/${PID}?tab=work`);
+    const form = await screen.findByRole('form', { name: 'Book a visit' });
+    fireEvent.change(within(form).getByLabelText('Visit'), { target: { value: 'Cabinet installation' } });
+    fireEvent.change(within(form).getByLabelText('Starts'), { target: { value: '2027-02-01T08:00' } });
+    fireEvent.change(within(form).getByLabelText('Ends'), { target: { value: '2027-02-01T17:00' } });
+    fireEvent.click(await within(form).findByLabelText('Felix Field'));
+    fireEvent.click(within(form).getByRole('button', { name: 'Book visit' }));
+    expect(await within(form).findByText(/Double booking: Felix Field is booked for "Measure" on P-1002/)).toBeInTheDocument();
+    expect(within(form).getByLabelText('Visit')).toHaveValue('Cabinet installation');
+    fireEvent.click(within(form).getByLabelText(/Book it anyway/));
+    fireEvent.click(within(form).getByRole('button', { name: 'Book visit' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ title: 'Cabinet installation', crew: [FELIX], confirmOverlap: true });
+    expect(await screen.findByText('Visit booked.')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Visit')).toHaveValue('');
+  });
+
   it('keeps the complete button off while work remains', async () => {
     mockApi(routes('owner'));
     renderApp(`/projects/${PID}?tab=punch`);

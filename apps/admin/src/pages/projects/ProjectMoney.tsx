@@ -47,12 +47,10 @@ const path = (data: ProjectDetailResponse, rest = '') => `/api/projects/${data.p
 export function ReconciliationPanel({ data, r }: { data: ProjectDetailResponse; r: ProjectReconciliation }) {
   const t = data.acceptedTotals!;
   const approved = data.changeOrders.filter((c) => c.status === 'approved');
-  const Row = ({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) => (
+  const Row = ({ label, value, strong = false, less = false }: { label: string; value: number; strong?: boolean; less?: boolean }) => (
     <div className={`flex justify-between gap-3 ${strong ? 'border-t border-white/[0.08] pt-2 text-ivory' : ''}`}>
       <dt className={strong ? '' : 'text-ivory-muted'}>{label}</dt>
-      <dd className="tabular">
-        <Money cents={value} />
-      </dd>
+      <dd className="tabular">{less ? (value ? `−${formatUsd(value)}` : formatUsd(0)) : <Money cents={value} />}</dd>
     </div>
   );
   return (
@@ -65,7 +63,7 @@ export function ReconciliationPanel({ data, r }: { data: ProjectDetailResponse; 
           <Row key={c.id} label={`${changeOrderNumber(c.number)} ${c.title}`} value={c.totalCents} />
         ))}
         <Row label="Revised contract" value={r.revisedContractCents} strong />
-        <Row label="Payments received" value={-r.paidCents} />
+        <Row label="Less payments received" value={r.paidCents} less />
         <Row label="Outstanding" value={r.outstandingCents} strong />
       </dl>
       <div className="mt-3 flex flex-wrap gap-2 text-xs">
@@ -436,7 +434,7 @@ function ApproveDialog({ co, data, defaultSigner, onClose, onDone }: { co: Chang
 // Payments
 // ---------------------------------------------------------------------------
 
-export function PaymentsTab({ data, act }: TabProps) {
+export function PaymentsTab({ data, act, quick }: TabProps) {
   const r = data.reconciliation!;
   const items = data.paymentItems!;
   const canSchedule = data.access.write || data.access.payments;
@@ -455,11 +453,11 @@ export function PaymentsTab({ data, act }: TabProps) {
                     <div className="mt-2 flex flex-wrap gap-2">
                       <label className="text-xs text-ivory-muted">
                         <span className="sr-only">Due date for {i.label}</span>
-                        <input type="date" className="input py-1 text-xs" value={i.dueOn ?? ''} onChange={(e) => void act(() => apiPatch(path(data, `/payment-items/${i.id}`), { dueOn: e.target.value || null }), 'Due date updated.')} />
+                        <input type="date" className="input py-1 text-xs" value={i.dueOn ?? ''} onChange={(e) => void quick(() => apiPatch(path(data, `/payment-items/${i.id}`), { dueOn: e.target.value || null }), 'Due date updated.')} />
                       </label>
                       <label className="text-xs text-ivory-muted">
                         <span className="sr-only">Milestone for {i.label}</span>
-                        <select className="input py-1 text-xs" value={i.milestoneId ?? ''} onChange={(e) => void act(() => apiPatch(path(data, `/payment-items/${i.id}`), { milestoneId: e.target.value || null }), 'Payment linked.')}>
+                        <select className="input py-1 text-xs" value={i.milestoneId ?? ''} onChange={(e) => void quick(() => apiPatch(path(data, `/payment-items/${i.id}`), { milestoneId: e.target.value || null }), 'Payment linked.')}>
                           <option value="">No milestone</option>
                           {data.milestones.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -511,7 +509,7 @@ export function PaymentsTab({ data, act }: TabProps) {
       </div>
       <div className="space-y-6">
         <ReconciliationPanel data={data} r={r} />
-        {data.access.payments && <PaymentForm data={data} act={act} />}
+        {data.access.payments && <PaymentForm key={`${r.paidCents}-${data.payments!.length}-${r.revisedContractCents}`} data={data} act={act} />}
       </div>
       {voiding && (
         <ReasonDialog

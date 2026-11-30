@@ -27,7 +27,10 @@ export type Act = (fn: () => Promise<ProjectDetailResponse>, success: string) =>
 
 export interface TabProps {
   data: ProjectDetailResponse;
+  /** Runs an update and shows the project it returns; rejects so a form can show the error. */
   act: Act;
+  /** The same for one-click controls: errors are shown at the top of the page. */
+  quick: Act;
   /** Active staff (for managers); empty for everyone else. */
   people: AssignablePerson[];
   /** Signed-in user. */
@@ -93,7 +96,7 @@ export function ScopeTab({ data }: TabProps) {
 // ---------------------------------------------------------------------------
 
 /** Status control for a task: managers, and crew on their own tasks. */
-export function TaskRow({ task, data, act, me, open, people }: TabProps & { task: ProjectTask }) {
+export function TaskRow({ task, data, quick, me, open, people }: TabProps & { task: ProjectTask }) {
   const canChange = open && (data.access.write || task.assignee?.id === me);
   const [editing, setEditing] = useState(false);
   return (
@@ -109,7 +112,7 @@ export function TaskRow({ task, data, act, me, open, people }: TabProps & { task
             <SelectField
               label="Assignee"
               value={task.assignee?.id ?? ''}
-              onChange={(v) => void act(() => apiPatch(path(data, `/tasks/${task.id}`), { assigneeUserId: v || null }), 'Task reassigned.').then(() => setEditing(false))}
+              onChange={(v) => void quick(() => apiPatch(path(data, `/tasks/${task.id}`), { assigneeUserId: v || null }), 'Task reassigned.').then(() => setEditing(false))}
               options={[{ value: '', label: 'Unassigned' }, ...people.map((p) => ({ value: p.id, label: p.fullName }))]}
             />
           </div>
@@ -122,7 +125,7 @@ export function TaskRow({ task, data, act, me, open, people }: TabProps & { task
             <select
               className="input py-1.5"
               value={task.status}
-              onChange={(e) => void act(() => apiPatch(path(data, `/tasks/${task.id}`), { status: e.target.value as TaskStatus }), `"${task.title}" is ${TASK_STATUS_LABELS[e.target.value as TaskStatus].toLowerCase()}.`)}
+              onChange={(e) => void quick(() => apiPatch(path(data, `/tasks/${task.id}`), { status: e.target.value as TaskStatus }), `"${task.title}" is ${TASK_STATUS_LABELS[e.target.value as TaskStatus].toLowerCase()}.`)}
             >
               {TASK_STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -190,7 +193,7 @@ export function NewTaskForm({ data, act, people, kind }: TabProps & { kind: Task
 }
 
 export function WorkTab(props: TabProps) {
-  const { data, act, people, open } = props;
+  const { data, act, quick, people, open } = props;
   const write = data.access.write && open;
   const tasks = data.tasks.filter((t) => t.kind === 'task');
   const [milestone, setMilestone] = useState({ title: '', dueOn: '' });
@@ -207,7 +210,7 @@ export function WorkTab(props: TabProps) {
                     className="h-4 w-4 accent-[#b89a64]"
                     checked={m.completedAt !== null}
                     disabled={!write}
-                    onChange={(e) => void act(() => apiPatch(path(data, `/milestones/${m.id}`), { completed: e.target.checked }), e.target.checked ? `"${m.title}" completed.` : `"${m.title}" reopened.`)}
+                    onChange={(e) => void quick(() => apiPatch(path(data, `/milestones/${m.id}`), { completed: e.target.checked }), e.target.checked ? `"${m.title}" completed.` : `"${m.title}" reopened.`)}
                   />
                   <span className={m.completedAt ? 'text-ivory-muted' : 'text-ivory'}>{m.title}</span>
                 </label>
@@ -223,7 +226,9 @@ export function WorkTab(props: TabProps) {
               aria-label="New milestone"
               onSubmit={(e) => {
                 e.preventDefault();
-                void act(() => apiPost(path(data, '/milestones'), { title: milestone.title, dueOn: milestone.dueOn || null }), 'Milestone added.').then(() => setMilestone({ title: '', dueOn: '' }));
+                void act(() => apiPost(path(data, '/milestones'), { title: milestone.title, dueOn: milestone.dueOn || null }), 'Milestone added.')
+                  .then(() => setMilestone({ title: '', dueOn: '' }))
+                  .catch((err: unknown) => void quick(() => Promise.reject(err), ''));
               }}
             >
               <Field label="Milestone" value={milestone.title} onChange={(e) => setMilestone((m) => ({ ...m, title: e.target.value }))} />
@@ -252,7 +257,7 @@ export function WorkTab(props: TabProps) {
   );
 }
 
-function Visits({ data, act, open }: TabProps) {
+function Visits({ data, quick, open }: TabProps) {
   if (!data.schedule.length) return <p className="text-sm text-ivory-dim">No visits booked yet.</p>;
   return (
     <ul className="divide-y divide-white/[0.06]">
@@ -269,11 +274,11 @@ function Visits({ data, act, open }: TabProps) {
           {s.notes && <p className="text-xs text-ivory-muted">{s.notes}</p>}
           {data.access.write && open && s.status === 'scheduled' && (
             <div className="mt-2 flex gap-2">
-              <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => void act(() => apiPatch(path(data, `/schedule/${s.id}`), { status: 'done' }), 'Visit marked done.')}>
+              <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => void quick(() => apiPatch(path(data, `/schedule/${s.id}`), { status: 'done' }), 'Visit marked done.')}>
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 Done
               </button>
-              <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => void act(() => apiPatch(path(data, `/schedule/${s.id}`), { status: 'cancelled' }), 'Visit cancelled.')}>
+              <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => void quick(() => apiPatch(path(data, `/schedule/${s.id}`), { status: 'cancelled' }), 'Visit cancelled.')}>
                 Cancel visit
               </button>
             </div>
@@ -314,7 +319,7 @@ function NewVisitForm({ data, act, people }: Pick<TabProps, 'data' | 'act' | 'pe
   };
   return (
     <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-3 border-t border-white/[0.07] pt-4" aria-label="Book a visit">
-      {action.error && <Alert tone="error">{action.error.message}</Alert>}
+      {action.error && <Alert tone="error">{conflict ? action.error.apiMessage : action.error.message}</Alert>}
       <Field label="Visit" placeholder="Cabinet installation" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Starts" type="datetime-local" value={form.startsAt} onChange={(e) => setForm((f) => ({ ...f, startsAt: e.target.value, endsAt: f.endsAt || e.target.value }))} />
@@ -356,7 +361,7 @@ function NewVisitForm({ data, act, people }: Pick<TabProps, 'data' | 'act' | 'pe
 // Materials
 // ---------------------------------------------------------------------------
 
-export function MaterialsTab({ data, act, open, vendors }: TabProps & { vendors: Vendor[] }) {
+export function MaterialsTab({ data, act, quick, open, vendors }: TabProps & { vendors: Vendor[] }) {
   const write = data.access.write && open;
   const [adding, setAdding] = useState(false);
   return (
@@ -382,7 +387,7 @@ export function MaterialsTab({ data, act, open, vendors }: TabProps & { vendors:
               </tr>
             )}
             {data.materials.map((m) => (
-              <MaterialRow key={m.id} material={m} data={data} act={act} write={write} vendors={vendors} />
+              <MaterialRow key={m.id} material={m} data={data} act={quick} write={write} vendors={vendors} />
             ))}
           </tbody>
         </table>
