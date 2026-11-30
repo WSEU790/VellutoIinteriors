@@ -173,6 +173,8 @@ export const acceptSchema = z
     note: optionalText(2000),
     /** Required to accept after the "valid until" date. */
     acceptExpired: z.boolean().optional(),
+    /** Required when another estimate on the opportunity is already accepted. */
+    additionalWork: z.boolean().optional(),
   })
   .strict();
 export type AcceptInput = z.infer<typeof acceptSchema>;

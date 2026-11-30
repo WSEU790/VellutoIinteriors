@@ -120,8 +120,8 @@ Changes to existing endpoints:
 
 An opportunity can have estimates ([ESTIMATES.md](ESTIMATES.md)):
 
-- issuing one sets the opportunity's value to the proposal total, and can move it to a chosen stage;
-- accepting one wins the opportunity at the accepted total, and its lead follows.
+- issuing one sets an open opportunity's value to the proposal total, until an estimate is accepted, and can move it to a chosen stage;
+- accepting one wins the opportunity, and its lead follows. The value is the sum of the opportunity's accepted estimates; a second accepted estimate must be confirmed as additional work (Milestone 7, [PROJECTS.md](PROJECTS.md#several-accepted-estimates-on-one-opportunity)).
 
 The opportunity page lists its estimates, and estimate events appear on its timeline.
 

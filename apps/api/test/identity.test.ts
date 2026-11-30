@@ -207,7 +207,7 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
       const owner = await signIn(OWNER.email, OWNER.password);
       const { agent: sales } = await createUser(owner, { email: 'sam@velluto.test', fullName: 'Sam Sales', role: 'sales' }, 'shaker doors with brass pulls');
       const session = await sales.get('/api/auth/session').expect(200);
-      expect(session.body.permissions).toEqual(['leads:read', 'leads:write', 'marketing:read', 'customers:read', 'customers:write', 'pipeline:read', 'pipeline:write', 'estimates:read', 'estimates:write']);
+      expect(session.body.permissions).toEqual(['leads:read', 'leads:write', 'marketing:read', 'customers:read', 'customers:write', 'pipeline:read', 'pipeline:write', 'estimates:read', 'estimates:write', 'projects:read']);
       await sales.get('/api/users').expect(403);
       await sales.post('/api/users').send({ email: 'x@velluto.test', fullName: 'X', role: 'owner' }).expect(403);
       await sales.get('/api/audit-events').expect(403);

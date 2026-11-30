@@ -457,6 +457,34 @@ describe.skipIf(!TEST_DATABASE_URL)('estimates and proposals (PostgreSQL)', () =
       expect(all.items.map((e) => e.id)).toEqual([id]);
     });
 
+    it('accepts a second estimate on the opportunity only as confirmed additional work, adding up the value', async () => {
+      // The laundry room estimate above is accepted and won the opportunity.
+      const first = (await as('sales').get(`/api/opportunities/${k.opportunityId}`).expect(200)).body as OpportunityDetailResponse;
+      expect(first.opportunity.status).toBe('won');
+      const laundry = first.estimates.find((e) => e.status === 'accepted')!;
+      expect(first.opportunity.valueCents).toBe(laundry.totalCents);
+
+      const id = ((await as('sales').post('/api/estimates').send({ opportunityId: k.opportunityId, title: 'Wine room' }).expect(201)).body as EstimateDetailResponse).estimate.id;
+      const v = await issueSimple(id, '2030-01-31');
+      // Issuing on a won opportunity leaves its value alone.
+      expect(((await as('sales').get(`/api/opportunities/${k.opportunityId}`).expect(200)).body as OpportunityDetailResponse).opportunity.valueCents).toBe(laundry.totalCents);
+
+      const accept = { version: 1, signerName: 'Henry Ruiz', method: 'email', selectedLineIds: [] };
+      const refused = await as('sales').post(`/api/estimates/${id}/accept`).send(accept).expect(409);
+      expect(refused.body.error).toMatch(new RegExp(`E-${laundry.number} has already been accepted on this opportunity. If this estimate is additional work, confirm it`));
+      expect(refused.body.fieldErrors.additionalWork).toMatch(/change order/);
+      expect(((await as('sales').get(`/api/estimates/${id}`).expect(200)).body as EstimateDetailResponse).estimate.status).toBe('issued');
+
+      await as('sales').post(`/api/estimates/${id}/accept`).send({ ...accept, additionalWork: true }).expect(200);
+      const after = (await as('sales').get(`/api/opportunities/${k.opportunityId}`).expect(200)).body as OpportunityDetailResponse;
+      expect(after.opportunity).toMatchObject({ status: 'won', valueCents: laundry.totalCents + v.totals.totalCents });
+      expect(after.activities[0]).toMatchObject({ kind: 'estimate_accepted', details: { additionalWork: true, opportunityValueCents: laundry.totalCents + v.totals.totalCents } });
+      const lead = (await as('sales').get(`/api/leads/${k.leadId}`).expect(200)).body as LeadDetailResponse;
+      expect(lead.lead).toMatchObject({ status: 'won', estimatedValueCents: laundry.totalCents + v.totals.totalCents });
+      const events = ((await as('sales').get(`/api/estimates/${id}`).expect(200)).body as EstimateDetailResponse).events;
+      expect(events[0]).toMatchObject({ kind: 'accepted', details: { additionalWork: true } });
+    });
+
     it('refuses estimates for lost opportunities, and finds estimates by number or customer', async () => {
       const lost = await job('Lou Lost', 'lou@example.com');
       await as('sales').patch(`/api/opportunities/${lost.opportunityId}`).send({ status: 'lost', lostReason: 'price' }).expect(200);
@@ -465,8 +493,8 @@ describe.skipIf(!TEST_DATABASE_URL)('estimates and proposals (PostgreSQL)', () =
       const byNumber = (await as('books').get('/api/estimates?q=E-1001&status=all').expect(200)).body as EstimateListResponse;
       expect(byNumber.items.map((e) => e.number)).toEqual([1001]);
       const byName = (await as('books').get('/api/estimates?q=henry&status=all').expect(200)).body as EstimateListResponse;
-      // Saved drafts renamed the first two to the proposal's title.
-      expect(byName.items.map((e) => e.title).sort()).toEqual(['Kitchen renovation proposal', 'Kitchen renovation proposal', 'Mistake']);
+      // Saved drafts renamed the issued ones to the proposal's title.
+      expect(byName.items.map((e) => e.title).sort()).toEqual(['Kitchen renovation proposal', 'Kitchen renovation proposal', 'Kitchen renovation proposal', 'Mistake']);
     });
   });
 });

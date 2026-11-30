@@ -88,10 +88,12 @@ Milestone 6 set the opportunity's value to the *latest* accepted estimate. That 
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | `projects:read`: see all projects (scope, schedule, progress, change orders, payment status) | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | `projects:write`: create from estimates, plan, schedule, assign, procure, change orders, punch list, completion | ✓ | ✓ | | ✓ | | |
-| `projects:field`: only the projects they are assigned to. They can see scope, schedule, tasks and punch list, but no prices or money. They can update their tasks and punch items and post progress updates. | | | | | ✓ | |
+| `projects:field`: only the projects they are assigned to. They can see scope, schedule, tasks and punch list, but no prices or money. They can update their tasks and punch items and post progress updates. | ✓ | ✓ | | | ✓ | |
 | `projects:financials`: budgets, costs and profitability; record costs | ✓ | ✓ | | ✓ | | ✓ |
 | `payments:write`: record and void customer payments | ✓ | ✓ | | | | ✓ |
 | `projects:manage`: authorize a second project from an estimate, cancel, reopen | ✓ | ✓ | | | | |
+
+Owners and administrators hold every permission. `projects:field` only limits someone who lacks `projects:read`.
 
 The API scopes field crew to their assigned projects and removes prices, costs and payments from what it sends them. Hiding things in the dashboard is a convenience only.
 

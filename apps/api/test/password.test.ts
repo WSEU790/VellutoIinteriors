@@ -76,7 +76,7 @@ describe('roles and permissions', () => {
       expect(hasPermission(role, 'audit:read')).toBe(privileged);
     }
     expect(permissionsFor('owner')).toEqual(expect.arrayContaining(['users:read', 'users:manage', 'audit:read', 'leads:write', 'marketing:manage']));
-    expect(permissionsFor('field')).toEqual([]);
+    expect(permissionsFor('field')).toEqual(['projects:field']);
     expect(hasPermission('sales', 'leads:write')).toBe(true);
     expect(hasPermission('sales', 'marketing:manage')).toBe(false);
     expect(hasPermission('project_manager', 'leads:write')).toBe(false);
@@ -95,6 +95,22 @@ describe('roles and permissions', () => {
     }
     // Issuing and accepting move the opportunity, so writers can also work the pipeline.
     for (const role of ROLES) if (hasPermission(role, 'estimates:write')) expect(hasPermission(role, 'pipeline:write')).toBe(true);
+  });
+
+  it('matches the projects permission table in docs/PROJECTS.md', () => {
+    const table = {
+      'projects:read': { owner: true, admin: true, sales: true, project_manager: true, field: false, bookkeeper: true },
+      'projects:write': { owner: true, admin: true, sales: false, project_manager: true, field: false, bookkeeper: false },
+      'projects:field': { owner: true, admin: true, sales: false, project_manager: false, field: true, bookkeeper: false },
+      'projects:financials': { owner: true, admin: true, sales: false, project_manager: true, field: false, bookkeeper: true },
+      'payments:write': { owner: true, admin: true, sales: false, project_manager: false, field: false, bookkeeper: true },
+      'projects:manage': { owner: true, admin: true, sales: false, project_manager: false, field: false, bookkeeper: false },
+    } as const;
+    for (const [permission, roles] of Object.entries(table)) {
+      for (const role of ROLES) expect(hasPermission(role, permission as keyof typeof table), `${role} ${permission}`).toBe(roles[role]);
+    }
+    // Field crew see nothing of sales, customers or money.
+    expect(permissionsFor('field')).toEqual(['projects:field']);
   });
 
   it('matches the pipeline permission table in docs/PIPELINE.md', () => {

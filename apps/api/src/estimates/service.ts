@@ -24,6 +24,7 @@ import type { PipelineService } from '../pipeline/service.js';
 import { findOpportunity, insertOpportunityActivity } from '../pipeline/store.js';
 import type { AcceptInput, CatalogCreateInput, CatalogUpdateInput, DraftInput, EstimateListQuery, SettingsUpdateInput } from './schemas.js';
 import {
+  acceptedOnOpportunity,
   findAcceptance,
   findCatalogItem,
   findDraft,
@@ -344,10 +345,12 @@ export class EstimateService {
         [draft.id, auth.user.id, JSON.stringify(snapshot), totals.subtotalCents, totals.discountCents, totals.taxCents, totals.totalCents],
       );
 
-      // The opportunity takes the proposal's value, and moves on if asked.
+      // An open opportunity takes the proposal's value, and moves on if asked.
+      // Once an estimate has been accepted, the value is the accepted work.
       if (opp.status === 'open') {
+        const hasAccepted = (await acceptedOnOpportunity(db, opp.id, id)).length > 0;
         await this.pipeline.updateIn(db, auth, opp.id, {
-          valueCents: totals.totalCents,
+          ...(hasAccepted ? {} : { valueCents: totals.totalCents }),
           ...(input.moveToStageId && input.moveToStageId !== opp.stage_id ? { stageId: input.moveToStageId } : {}),
         });
       }
@@ -432,6 +435,17 @@ export class EstimateService {
       const opp = (await findOpportunity(db, row.opportunity_id, { forUpdate: true }))!;
       if (opp.status === 'lost') throw new HttpError(409, 'This opportunity was lost. Reopen it before recording the acceptance.');
 
+      // Each accepted estimate is a separate contract. A second one on the same
+      // opportunity must be confirmed as additional work; the opportunity's
+      // value is then the sum of its accepted estimates.
+      const others = await acceptedOnOpportunity(db, opp.id, id);
+      if (others.length && !input.additionalWork) {
+        const names = others.map((o) => estimateNumber(o.number)).join(', ');
+        const message = `${names} ${others.length === 1 ? 'has' : 'have'} already been accepted on this opportunity. If this estimate is additional work, confirm it to add it to the opportunity's value. A change to accepted work belongs in a change order on its project.`;
+        throw new HttpError(409, message, { additionalWork: message });
+      }
+      const opportunityValue = others.reduce((sum, o) => sum + o.totalCents, 0) + totals.totalCents;
+
       await insertAcceptance(db, {
         versionId: v.id,
         acceptedAt: acceptedAt.toISOString(),
@@ -451,9 +465,16 @@ export class EstimateService {
         db,
         auth,
         opp.id,
-        opp.status === 'open' ? { status: 'won', valueCents: totals.totalCents, outcomeNote: `Accepted estimate ${label}.` } : { valueCents: totals.totalCents },
+        opp.status === 'open' ? { status: 'won', valueCents: opportunityValue, outcomeNote: `Accepted estimate ${label}.` } : { valueCents: opportunityValue },
       );
-      const details = { estimateId: id, number: row.number, version: v.version, totalCents: totals.totalCents, signerName: input.signerName };
+      const details = {
+        estimateId: id,
+        number: row.number,
+        version: v.version,
+        totalCents: totals.totalCents,
+        signerName: input.signerName,
+        ...(others.length ? { additionalWork: true, opportunityValueCents: opportunityValue } : {}),
+      };
       await insertOpportunityActivity(db, { opportunityId: opp.id, kind: 'estimate_accepted', authorId: auth.user.id, details });
       await insertEvent(db, {
         estimateId: id,
@@ -468,6 +489,7 @@ export class EstimateService {
           acceptedAt: acceptedAt.toISOString(),
           chosen: input.selectedLineIds.length,
           acceptedAfterExpiry: v.expired,
+          ...(others.length ? { additionalWork: true } : {}),
         },
       });
       await recordAudit(db, { action: 'estimate.accepted', actor: actorOf(auth), ...meta, details: { ...details, estimate: estimateNumber(row.number) } });

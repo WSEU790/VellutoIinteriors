@@ -295,6 +295,20 @@ export async function opportunityEstimates(db: Queryable, opportunityId: string,
   return rows.map((r) => ({ id: r.id, number: r.number, title: r.title, status: r.status, latestVersion: r.latest_version, totalCents: Number(r.total_cents ?? 0) }));
 }
 
+/** Accepted estimates on an opportunity (other than `exceptEstimateId`), with their accepted totals. */
+export async function acceptedOnOpportunity(db: Queryable, opportunityId: string, exceptEstimateId?: string): Promise<{ id: string; number: number; totalCents: number }[]> {
+  const { rows } = await db.query<{ id: string; number: number; total_cents: string }>(
+    `SELECT e.id, e.number, a.total_cents
+       FROM estimates e
+       JOIN estimate_versions v ON v.estimate_id = e.id AND v.status = 'accepted'
+       JOIN estimate_acceptances a ON a.version_id = v.id
+      WHERE e.opportunity_id = $1 AND e.id IS DISTINCT FROM $2::uuid
+      ORDER BY e.number`,
+    [opportunityId, exceptEstimateId ?? null],
+  );
+  return rows.map((r) => ({ id: r.id, number: r.number, totalCents: Number(r.total_cents) }));
+}
+
 export async function insertEstimate(db: Queryable, e: { opportunityId: string; customerId: string; title: string; createdBy: string }): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
     'INSERT INTO estimates (opportunity_id, customer_id, title, created_by) VALUES ($1, $2, $3, $4) RETURNING id',

@@ -67,8 +67,8 @@ The PDF shows the proposed configuration's total, each upgrade's price, and each
 | Event | Opportunity | Lead (via the pipeline, Milestone 5) |
 | --- | --- | --- |
 | Estimate created | Must be open or won; a lost opportunity must be reopened first | — |
-| Version issued | Value becomes the estimate total (if open); optionally moved to a chosen stage (the dashboard proposes the "Estimate sent" stage) | — |
-| Version accepted | Won, with the accepted total as its value (if already won, its value is updated) | Won, with the same value, so the marketing report counts it |
+| Version issued | Value becomes the estimate total (if open and nothing is accepted yet); optionally moved to a chosen stage (the dashboard proposes the "Estimate sent" stage) | — |
+| Version accepted | Won. Its value is the **sum of its accepted estimates**. A second accepted estimate must be confirmed as additional work (`additionalWork: true`), otherwise the API answers `409` and names the estimate already accepted (from Milestone 7, see [PROJECTS.md](PROJECTS.md#several-accepted-estimates-on-one-opportunity)) | Won, with the same value, so the marketing report counts it |
 | Version declined | Stays open: the estimate can be revised | — |
 
 Each of these is also written to the opportunity's timeline, so it appears in the customer's combined history.
