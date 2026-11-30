@@ -8,7 +8,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 2 | **Identity and access**: users, roles and permissions, session sign-in, CSRF, audit log, first-owner bootstrap CLI ([design](IDENTITY_ACCESS.md)) | 13 Settings and User Management (users) | ✅ Done |
 | 3 | **Leads**: lead inbox, statuses, assignment, follow-ups; website leads flow straight in; lead sources and campaign attribution ([design](LEADS.md)) | 2 Lead Management · 11 Marketing and Lead Sources | ✅ Done |
 | 4 | **Customers**: customer and property records, lead-to-customer conversion, duplicate detection, full history timeline ([design](CUSTOMERS.md)) | 3 Customer Management | ✅ Done |
-| 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons | 4 Sales Pipeline | Planned |
+| 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons ([design](PIPELINE.md)) | 4 Sales Pipeline | In progress |
 | 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance | 5 Estimates and Proposals | Planned |
 | 7 | **Projects**: projects from accepted proposals, phases and milestones, status and completion tracking | 6 Project Management | Planned |
 | 8 | **Payments**: deposits, progress-payment schedules, recorded payments, outstanding balances, statements | 7 Payments and Deposits | Planned |
