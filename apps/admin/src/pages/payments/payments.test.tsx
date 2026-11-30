@@ -145,7 +145,7 @@ describe('Payments & Deposits', () => {
       aging: { current: 0, days_1_30: 328_000, days_31_60: 0, days_61_90: 0, days_over_90: 0 },
       unallocatedCreditCents: 0,
       entries: [
-        { date: '2026-11-01', type: 'invoice', id: INV, reference: 'INV-1004', description: 'Invoice, project P-1001, due 2026-11-15', amountCents: 428_000, balanceCents: 428_000 },
+        { date: '2026-11-01', type: 'invoice', id: INV, reference: 'INV-1004', description: 'Invoice, project P-1001', amountCents: 428_000, balanceCents: 428_000 },
         { date: '2026-11-20', type: 'payment', id: 'pay', reference: 'RCT-1003', description: 'Payment received, project P-1001', amountCents: -100_000, balanceCents: 328_000 },
       ],
       openInvoices: [{ id: INV, number: 1004, projectNumber: 1001, issueDate: '2026-11-01', dueDate: '2026-11-15', totalCents: 428_000, paidCents: 100_000, balanceCents: 328_000, daysOverdue: 15, bucket: 'days_1_30' }],

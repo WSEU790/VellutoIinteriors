@@ -39,11 +39,11 @@ function masthead(w: Writer, label: string, ref: string): number {
   monogram(w, PAGE.left, PAGE.top, 30);
   w.text('VELLUTO', PAGE.left + 42, PAGE.top + 2, { style: 'display', size: 16, color: C.ink, characterSpacing: 5, lineBreak: false });
   w.text('INTERIORS', PAGE.left + 43, PAGE.top + 22, { style: 'textMedium', size: 6, color: C.gold, characterSpacing: 3.6, lineBreak: false });
-  w.label(label, PAGE.left, PAGE.top + 64);
-  w.text(ref, PAGE.left, PAGE.top + 78, { style: 'displayLight', size: 30, color: C.ink, width: CONTENT_WIDTH, lineBreak: false });
-  const y = PAGE.top + 122;
+  w.label(label, PAGE.left, PAGE.top + 52);
+  w.text(ref, PAGE.left, PAGE.top + 64, { style: 'displayLight', size: 28, color: C.ink, width: CONTENT_WIDTH, lineBreak: false });
+  const y = PAGE.top + 104;
   w.rule(PAGE.left, y, PAGE.left + 64, C.gold, 1);
-  return y + 22;
+  return y + 18;
 }
 
 /** Two blocks side by side (addressee and facts). Returns the y below. */
@@ -96,32 +96,41 @@ function table(w: Writer, cols: [string, number, number, 'left' | 'right'][], ro
   doc.y = y + 12;
 }
 
-/** A shaded panel of label/value rows with an emphasised last row. */
-function panel(w: Writer, title: string, rows: [string, string][], big?: [string, string]) {
+/**
+ * A shaded panel of label/value rows with an emphasised last row. With
+ * `columns: 2` the rows fill a left column, then a right one, to save height.
+ */
+function panel(w: Writer, title: string, rows: [string, string][], big?: [string, string], opts: { columns?: 1 | 2 } = {}) {
   const { doc } = w;
-  const height = 40 + rows.length * 18 + (big ? 46 : 0);
+  const columns = opts.columns ?? 1;
+  const perColumn = Math.ceil(rows.length / columns);
+  const height = 34 + perColumn * 16 + (big ? 44 : 0);
   w.ensure(height + 16);
   const top = doc.y;
   doc.save().rect(PAGE.left, top, CONTENT_WIDTH, height).fillColor(C.panel).fill().restore();
   w.rule(PAGE.left, top, RIGHT, C.gold, 1.2);
-  w.label(title, PAGE.left + 22, top + 18);
-  let y = top + 38;
-  for (const [k, v] of rows) {
-    w.text(k, PAGE.left + 22, y, { style: 'textLight', size: 9.5, color: C.text, width: 320, lineBreak: false });
-    w.text(v, PAGE.left + 22, y, { style: 'text', size: 9.5, color: C.ink, width: CONTENT_WIDTH - 44, align: 'right', lineBreak: false });
-    y += 18;
-  }
+  w.label(title, PAGE.left + 22, top + 15);
+  const gutter = 28;
+  const colWidth = (CONTENT_WIDTH - 44 - gutter * (columns - 1)) / columns;
+  rows.forEach(([k, v], i) => {
+    const col = Math.floor(i / perColumn);
+    const x = PAGE.left + 22 + col * (colWidth + gutter);
+    const ry = top + 32 + (i % perColumn) * 16;
+    w.text(k, x, ry, { style: 'textLight', size: 9.5, color: C.text, width: colWidth - 70, lineBreak: false });
+    w.text(v, x, ry, { style: 'text', size: 9.5, color: C.ink, width: colWidth, align: 'right', lineBreak: false });
+  });
   if (big) {
+    const y = top + 32 + perColumn * 16;
     w.rule(PAGE.left + 22, y, RIGHT - 22, C.gold, 0.6);
     w.text(big[0], PAGE.left + 22, y + 16, { style: 'displayLight', size: 16, color: C.ink, lineBreak: false });
     w.text(big[1], PAGE.left + 22, y + 10, { style: 'display', size: 24, color: C.ink, width: CONTENT_WIDTH - 44, align: 'right', lineBreak: false });
   }
-  doc.y = top + height + 14;
+  doc.y = top + height + 12;
 }
 
 function contractRows(c: ContractSummary): [string, string][] {
   return [
-    ['Original contract (accepted estimate)', formatUsd(c.originalContractCents)],
+    ['Original contract', formatUsd(c.originalContractCents)],
     ['Approved change orders', formatSignedUsd(c.approvedChangeOrdersCents)],
     ['Revised contract', formatUsd(c.revisedContractCents)],
     ['Invoiced to date', formatUsd(c.invoicedCents)],
@@ -135,9 +144,11 @@ function note(w: Writer, text: string) {
   w.doc.y += 10;
 }
 
+/** Address and license under the document; the footer already names the business. */
 function licenseLine(w: Writer, b: Business) {
+  if (!b.address && !b.licenseNumber) return;
   const line = [b.businessName, b.address, b.licenseNumber ? `License ${b.licenseNumber}` : null].filter(Boolean).join('  ·  ');
-  w.ensure(30);
+  w.ensure(20);
   w.text(line, PAGE.left, w.doc.y + 6, { style: 'textLight', size: 8, color: C.muted, width: CONTENT_WIDTH });
 }
 
@@ -160,7 +171,8 @@ export async function renderInvoicePdf(input: { invoice: InvoiceDetail; business
     ['Project', `${projectNumber(input.projectNumber)} · ${input.projectTitle}`],
   ]);
   doc.y = y;
-  heading(w, 'Billed');
+  w.text('Billed', PAGE.left, doc.y, { style: 'display', size: 15, color: C.ink });
+  doc.y += 6;
   table(
     w,
     [
@@ -195,7 +207,7 @@ export async function renderInvoicePdf(input: { invoice: InvoiceDetail; business
       inv.allocations.filter((a) => !a.voidedAt).map((a) => [receiptNumber(a.receiptNumber), dayFmt(a.receivedOn), PAYMENT_METHOD_LABELS[a.method], formatUsd(a.amountCents)]),
     );
   }
-  panel(w, 'Contract', contractRows(inv.contract));
+  panel(w, 'Contract', contractRows(inv.contract), undefined, { columns: 2 });
   if (inv.notes) {
     w.ensure(60);
     w.text(inv.notes, PAGE.left, doc.y, { style: 'textLight', size: 9, color: C.text, width: CONTENT_WIDTH, lineGap: 2 });
@@ -238,7 +250,7 @@ export async function renderReceiptPdf(input: { payment: PaymentListItem; note: 
       [...p.allocations.map((a) => [invoiceNumber(a.invoiceNumber), formatUsd(a.amountCents)]), ...(p.unallocatedCents ? [['Credit on account (not yet applied)', formatUsd(p.unallocatedCents)]] : [])],
     );
   }
-  panel(w, 'Contract after this payment', contractRows(input.contract));
+  panel(w, 'Contract after this payment', contractRows(input.contract), undefined, { columns: 2 });
   if (input.note) note(w, input.note);
   if (p.voidedAt) note(w, `This payment was voided: ${p.voidReason}. It does not count towards the contract.`);
   note(w, `Recorded by ${p.recordedBy.fullName} on ${dateFmt(p.recordedAt, input.timeZone)}. Thank you.`);

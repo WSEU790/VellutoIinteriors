@@ -242,7 +242,7 @@ export function buildStatement(input: {
   const rows: Omit<StatementEntry, 'balanceCents'>[] = [
     ...input.invoices
       .filter((i) => within(i.issueDate))
-      .map((i) => ({ date: i.issueDate, type: 'invoice' as const, id: i.id, reference: invoiceNumber(i.number), description: `Invoice, project P-${i.projectNumber}, due ${i.dueDate}`, amountCents: i.totalCents })),
+      .map((i) => ({ date: i.issueDate, type: 'invoice' as const, id: i.id, reference: invoiceNumber(i.number), description: `Invoice, project P-${i.projectNumber}`, amountCents: i.totalCents })),
     ...input.payments
       .filter((p) => within(p.receivedOn))
       .map((p) => ({ date: p.receivedOn, type: 'payment' as const, id: p.id, reference: receiptNumber(p.receiptNumber), description: `Payment received, project P-${p.projectNumber}${p.reference ? ` (${p.reference})` : ''}`, amountCents: -p.amountCents })),
