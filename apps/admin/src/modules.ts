@@ -130,7 +130,8 @@ export const modules: ModuleDef[] = [
       'Accepted proposals create the project and its payment schedule',
     ],
     milestone: 6,
-    status: 'planned',
+    status: 'available',
+    permission: 'estimates:read',
   },
   {
     number: 6,

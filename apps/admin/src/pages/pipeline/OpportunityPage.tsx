@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, MapPin, Pencil, RotateCcw, ThumbsDown, Trophy } from 'lucide-react';
+import { ArrowLeft, Check, MapPin, Pencil, Plus, RotateCcw, ThumbsDown, Trophy } from 'lucide-react';
 import {
   customerNumber,
   formatAddress,
@@ -22,6 +22,8 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { CloseDate, describeOpportunityActivity, MoneyInput, OpportunityBadge } from '../../components/pipeline';
 import { Card, Detail, errorText, LogActivityForm, Timeline } from '../../components/record';
 import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
+import { EstimateStatusBadge } from '../../components/estimates';
+import { NewEstimateDialog } from '../estimates/EstimatesPages';
 
 export default function OpportunityPage() {
   const { id } = useParams();
@@ -34,7 +36,7 @@ export default function OpportunityPage() {
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const [dialog, setDialog] = useState<'won' | 'lost' | 'edit' | null>(null);
+  const [dialog, setDialog] = useState<'won' | 'lost' | 'edit' | 'estimate' | null>(null);
 
   const save = async (patch: Record<string, unknown>, done?: string) => {
     setBusy(true);
@@ -67,7 +69,7 @@ export default function OpportunityPage() {
     );
   }
 
-  const { opportunity: o, activities } = data;
+  const { opportunity: o, activities, estimates } = data;
   const open = o.status === 'open';
   const currentIndex = stages.findIndex((s) => s.id === o.stage.id);
 
@@ -210,6 +212,40 @@ export default function OpportunityPage() {
               <p className="text-sm text-ivory">{o.owner?.fullName ?? 'Unassigned'}</p>
             )}
           </Card>
+          {can('estimates:read') && (
+            <Card
+              title={`Estimates (${estimates.length})`}
+              action={
+                can('estimates:write') &&
+                o.status !== 'lost' && (
+                  <button type="button" className="btn-ghost -mr-2 py-1" onClick={() => setDialog('estimate')}>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    New
+                  </button>
+                )
+              }
+            >
+              {estimates.length === 0 ? (
+                <p className="text-sm text-ivory-dim">No estimates yet.</p>
+              ) : (
+                <ul className="space-y-3 text-sm">
+                  {estimates.map((e) => (
+                    <li key={e.id}>
+                      <div className="flex items-center justify-between gap-2">
+                        <Link to={`/estimates/${e.id}`} className="min-w-0 truncate text-gold-light hover:underline">
+                          E-{e.number} {e.title}
+                        </Link>
+                        <EstimateStatusBadge status={e.status} />
+                      </div>
+                      <p className="text-xs text-ivory-dim">
+                        Version {e.latestVersion} · {formatMoney(e.totalCents)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
           <Card title="Where it came from">
             <dl className="space-y-3 text-sm">
               <Detail
@@ -246,6 +282,7 @@ export default function OpportunityPage() {
           }}
         />
       )}
+      {dialog === 'estimate' && <NewEstimateDialog onClose={() => setDialog(null)} opportunity={{ id: o.id, title: o.title }} />}
       {dialog === 'edit' && <EditOpportunityDialog opportunity={o} onClose={() => setDialog(null)} onSaved={(d) => (setData(d), setDialog(null), setMessage({ tone: 'success', text: 'Details saved.' }))} />}
     </div>
   );

@@ -16,6 +16,8 @@ import LeadsPage from './pages/leads/LeadsPage';
 import LeadPage from './pages/leads/LeadPage';
 import CustomersPage from './pages/customers/CustomersPage';
 import OpportunityPage from './pages/pipeline/OpportunityPage';
+import EstimatePage from './pages/estimates/EstimatePage';
+import { CatalogPage, EstimateSettingsPage, EstimatesLayout, EstimatesListPage } from './pages/estimates/EstimatesPages';
 import { PipelineBoardView, PipelineLayout, PipelineListView, PipelineResultsView } from './pages/pipeline/PipelinePages';
 import PipelineStagesPage from './pages/settings/PipelineStagesPage';
 import CustomerPage from './pages/customers/CustomerPage';
@@ -114,6 +116,33 @@ export default function App() {
           <Route path="list" element={<PipelineListView />} />
           <Route path="results" element={<PipelineResultsView />} />
         </Route>
+        <Route
+          path="estimates"
+          element={
+            <RequirePermission permission="estimates:read">
+              <EstimatesLayout />
+            </RequirePermission>
+          }
+        >
+          <Route index element={<EstimatesListPage />} />
+          <Route path="catalog" element={<CatalogPage />} />
+          <Route
+            path="settings"
+            element={
+              <RequirePermission permission="estimates:manage">
+                <EstimateSettingsPage />
+              </RequirePermission>
+            }
+          />
+        </Route>
+        <Route
+          path="estimates/:id"
+          element={
+            <RequirePermission permission="estimates:read">
+              <EstimatePage />
+            </RequirePermission>
+          }
+        />
         <Route
           path="pipeline/:id"
           element={

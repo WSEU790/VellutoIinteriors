@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarClock, CirclePlus, Mail, MessageSquareText, MoveRight, Pencil, Phone, RotateCcw, Sparkles, ThumbsDown, Trophy, UserRoundCheck, Users } from 'lucide-react';
+import { CalendarClock, CircleCheck, CirclePlus, CircleX, FileText, Mail, MessageSquareText, MoveRight, Pencil, Phone, RotateCcw, Sparkles, ThumbsDown, Trophy, UserRoundCheck, Users } from 'lucide-react';
 import {
   LOST_REASON_LABELS,
   type LeadDetail,
@@ -90,6 +90,9 @@ const KIND_ICON = {
   won: Trophy,
   lost: ThumbsDown,
   reopened: RotateCcw,
+  estimate_issued: FileText,
+  estimate_accepted: CircleCheck,
+  estimate_declined: CircleX,
 } as const;
 
 const FIELD_LABELS: Record<string, string> = {
@@ -131,6 +134,12 @@ export function describeOpportunityActivity(a: Pick<OpportunityActivity, 'kind' 
     }
     case 'lost':
       return { icon, title: `Lost: ${LOST_REASON_LABELS[d.reason as LostReason] ?? String(d.reason)}`, lines: [`At stage ${String(d.stage ?? '')}`, ...note] };
+    case 'estimate_issued':
+      return { icon, title: `Estimate E-${String(d.number)} issued (version ${String(d.version)})`, lines: [`Total ${formatMoney(Number(d.totalCents))}`] };
+    case 'estimate_accepted':
+      return { icon, title: `Estimate E-${String(d.number)} accepted (version ${String(d.version)})`, lines: [`${String(d.signerName)} · ${formatMoney(Number(d.totalCents))}`] };
+    case 'estimate_declined':
+      return { icon, title: `Estimate E-${String(d.number)} declined (version ${String(d.version)})`, lines: d.reason ? [String(d.reason)] : [] };
     case 'reopened':
       return { icon, title: `Reopened (was ${d.from === 'won' ? 'won' : 'lost'})`, lines: [] };
     case 'updated': {
