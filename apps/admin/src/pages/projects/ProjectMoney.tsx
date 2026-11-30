@@ -1,4 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthProvider';
+import { InvoiceStateBadge } from '../../components/invoices';
 import { Download, Eye, Plus, Send, Trash } from 'lucide-react';
 import {
   APPROVAL_METHOD_LABELS,
@@ -17,6 +20,9 @@ import {
   formatMargin,
   formatSignedUsd,
   formatUsd,
+  invoiceNumber,
+  receiptNumber,
+  INVOICE_KIND_LABELS,
   type ApprovalMethod,
   type ChangeOrderBilling,
   type ChangeOrderContent,
@@ -439,9 +445,46 @@ export function PaymentsTab({ data, act, quick }: TabProps) {
   const items = data.paymentItems!;
   const canSchedule = data.access.write || data.access.payments;
   const [voiding, setVoiding] = useState<string | null>(null);
+  const { can } = useAuth();
+  const navigate = useNavigate();
+  const creating = useAction();
+  const invoices = data.invoices ?? [];
+  const uninvoiced = items.some((i) => i.amountCents !== i.invoicedCents);
+  const draft = (body: Record<string, unknown>) =>
+    creating.run(async () => {
+      const inv = await apiPost<{ id: string }>(path(data, '/invoices'), body);
+      navigate(`/payments/invoices/${inv.id}`);
+    });
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
       <div className="space-y-6">
+        <Card title="Invoices">
+          {creating.error && <Alert tone="error">{creating.error.message}</Alert>}
+          {invoices.length === 0 && <p className="text-sm text-ivory-dim">No invoices yet. Invoices bill the schedule below.</p>}
+          <ul className="divide-y divide-white/[0.06]">
+            {invoices.map((inv) => (
+              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <Link to={`/payments/invoices/${inv.id}`} className="text-gold-light hover:underline">
+                  {invoiceNumber(inv.number)} · {INVOICE_KIND_LABELS[inv.kind]}
+                </Link>
+                <span className="flex items-center gap-3">
+                  <span className="tabular">{formatUsd(inv.totalCents)}</span>
+                  <InvoiceStateBadge state={inv.balance.state} daysOverdue={inv.balance.daysOverdue} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          {can('invoices:write') && uninvoiced && data.project.status !== 'cancelled' && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary px-3 py-1.5 text-sm" disabled={creating.busy} onClick={() => void draft({})}>
+                Invoice next payment
+              </button>
+              <button type="button" className="btn-ghost px-3 py-1.5 text-sm" disabled={creating.busy} onClick={() => void draft({ final: true })}>
+                Final invoice (everything left)
+              </button>
+            </div>
+          )}
+        </Card>
         <Card title="Billing schedule">
           <ul className="divide-y divide-white/[0.06]">
             {items.map((i) => (
@@ -473,6 +516,9 @@ export function PaymentsTab({ data, act, quick }: TabProps) {
                   <Money cents={i.amountCents} className="text-ivory" />
                   {i.state.netCents !== Math.max(i.amountCents, 0) && <span className="block text-xs text-ivory-dim">{formatUsd(i.state.netCents)} after credits</span>}
                   {i.state.paidCents > 0 && <span className="block text-xs text-ivory-dim">{formatUsd(i.state.paidCents)} paid</span>}
+                  <span className="block text-xs text-ivory-dim">
+                    {i.invoiceNumbers.length ? `Invoiced on ${i.invoiceNumbers.map((n) => invoiceNumber(n)).join(', ')}` : 'Not invoiced'}
+                  </span>
                   <span className="mt-1 inline-block">
                     <PaymentStatusBadge status={i.state.status} />
                   </span>
@@ -488,6 +534,7 @@ export function PaymentsTab({ data, act, quick }: TabProps) {
               <li key={p.id} className={`flex flex-wrap items-center justify-between gap-3 py-3 text-sm ${p.voidedAt ? 'opacity-60' : ''}`}>
                 <div>
                   <p className={p.voidedAt ? 'text-ivory-muted line-through' : 'text-ivory'}>
+                    {p.receiptNumber ? `${receiptNumber(p.receiptNumber)} · ` : ''}
                     {formatUsd(p.amountCents)} · {PAYMENT_METHOD_LABELS[p.method]}
                     {p.reference ? ` · ${p.reference}` : ''}
                   </p>
@@ -495,8 +542,18 @@ export function PaymentsTab({ data, act, quick }: TabProps) {
                     Received {day(p.receivedOn)}
                     {p.paymentItemId ? ` · ${items.find((i) => i.id === p.paymentItemId)?.label ?? ''}` : ''} · recorded by {p.recordedBy.fullName}
                   </p>
+                  {!p.voidedAt && (
+                    <p className="text-xs text-ivory-muted">
+                      {p.allocatedCents >= p.amountCents ? 'Applied to invoices' : p.allocatedCents > 0 ? `${formatUsd(p.amountCents - p.allocatedCents)} credit not yet applied` : 'Credit, not yet applied to an invoice'}
+                    </p>
+                  )}
                   {p.voidedAt && <p className="text-xs text-danger">Void: {p.voidReason} ({p.voidedBy?.fullName})</p>}
                 </div>
+                {p.receiptNumber && (
+                  <a href={`${API_BASE}/api/payments/${p.id}/receipt`} target="_blank" rel="noopener" className="btn-ghost px-2 py-1 text-xs">
+                    Receipt
+                  </a>
+                )}
                 {data.access.payments && !p.voidedAt && (
                   <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setVoiding(p.id)}>
                     Void
@@ -527,8 +584,18 @@ export function PaymentsTab({ data, act, quick }: TabProps) {
 }
 
 function PaymentForm({ data, act }: Pick<TabProps, 'data' | 'act'>) {
+  // With open invoices the payment is applied to one (the oldest by default); otherwise it is kept as credit for the next invoice.
+  const open = (data.invoices ?? []).filter((i) => i.status === 'issued' && i.balance.balanceCents > 0);
   const due = data.paymentItems!.find((i) => i.state.outstandingCents > 0 && i.state.isDue) ?? data.paymentItems!.find((i) => i.state.outstandingCents > 0);
-  const blank = () => ({ paymentItemId: due?.id ?? '', receivedOn: isoDay(new Date()), amount: due ? centsToInput(due.state.outstandingCents) : '', method: 'check' as PaymentMethod, reference: '', note: '' });
+  const blank = () => ({
+    invoiceId: open[0]?.id ?? '',
+    paymentItemId: open.length ? '' : (due?.id ?? ''),
+    receivedOn: isoDay(new Date()),
+    amount: open[0] ? centsToInput(open[0].balance.balanceCents) : due ? centsToInput(due.state.outstandingCents) : '',
+    method: 'check' as PaymentMethod,
+    reference: '',
+    note: '',
+  });
   const [form, setForm] = useState(blank);
   const [confirm, setConfirm] = useState(false);
   const action = useAction();
@@ -540,6 +607,7 @@ function PaymentForm({ data, act }: Pick<TabProps, 'data' | 'act'>) {
         act(
           () =>
             apiPost(path(data, '/payments'), {
+              invoiceId: form.invoiceId || null,
               paymentItemId: form.paymentItemId || null,
               receivedOn: form.receivedOn,
               amountCents: cents,
@@ -562,12 +630,23 @@ function PaymentForm({ data, act }: Pick<TabProps, 'data' | 'act'>) {
     <form className="card space-y-3 p-5" aria-label="Record a payment" onSubmit={submit}>
       <h2 className="section-title">Record a payment</h2>
       {action.error && <Alert tone="error">{action.error.message}</Alert>}
-      <SelectField
-        label="For"
-        value={form.paymentItemId}
-        onChange={(v) => setForm((f) => ({ ...f, paymentItemId: v }))}
-        options={[{ value: '', label: 'The balance (earliest open items first)' }, ...data.paymentItems!.filter((i) => i.amountCents > 0).map((i) => ({ value: i.id, label: `${i.label} (${formatUsd(i.state.outstandingCents)} open)` }))]}
-      />
+      {open.length ? (
+        <SelectField
+          label="Apply to"
+          value={form.invoiceId}
+          onChange={(v) => setForm((f) => ({ ...f, invoiceId: v, amount: v ? centsToInput(open.find((i) => i.id === v)!.balance.balanceCents) : f.amount }))}
+          options={[{ value: '', label: 'The oldest open invoices' }, ...open.map((i) => ({ value: i.id, label: `${invoiceNumber(i.number)} (${formatUsd(i.balance.balanceCents)} due)` }))]}
+          hint="Any amount beyond the invoice goes to the next open invoice, or is kept as credit."
+        />
+      ) : (
+        <SelectField
+          label="For"
+          value={form.paymentItemId}
+          onChange={(v) => setForm((f) => ({ ...f, paymentItemId: v }))}
+          options={[{ value: '', label: 'The balance (earliest open items first)' }, ...data.paymentItems!.filter((i) => i.amountCents > 0).map((i) => ({ value: i.id, label: `${i.label} (${formatUsd(i.state.outstandingCents)} open)` }))]}
+          hint="No invoice is open: the payment is kept as credit and applied when the next invoice is issued."
+        />
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount" inputMode="decimal" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} error={cents === undefined ? 'Enter an amount like 1250 or 1,250.50.' : undefined} />
         <Field label="Received" type="date" max={isoDay(new Date())} value={form.receivedOn} onChange={(e) => setForm((f) => ({ ...f, receivedOn: e.target.value }))} />

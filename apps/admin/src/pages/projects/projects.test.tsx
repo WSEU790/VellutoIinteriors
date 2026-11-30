@@ -371,6 +371,36 @@ describe('change orders', () => {
 });
 
 describe('payments', () => {
+  it('applies a payment to the oldest open invoice by default, and links receipts', async () => {
+    let sent: Record<string, unknown> | undefined;
+    const open = {
+      id: 'inv-1', number: 1002, kind: 'progress' as const, status: 'issued' as const,
+      project: { id: PID, number: 1001, title: 'Kitchen, Ana Lopez', status: 'in_progress' as const },
+      customer: { id: 'c1', number: 1001, name: 'Ana Lopez' },
+      issueDate: '2026-11-20', dueDate: '2026-11-20', totalCents: 1_928_200,
+      balance: { state: 'open' as const, paidCents: 0, balanceCents: 1_928_200, daysOverdue: 0 },
+      createdAt: '2026-11-20T12:00:00Z', updatedAt: '2026-11-20T12:00:00Z',
+    };
+    const d = detail('bookkeeper', { invoices: [open] });
+    mockApi(
+      routes('bookkeeper', d, {
+        [`POST /api/projects/${PID}/payments`]: (body) => {
+          sent = body as Record<string, unknown>;
+          return jsonResponse(d);
+        },
+      }),
+    );
+    renderApp(`/projects/${PID}?tab=payments`);
+    const invoices = await screen.findByRole('region', { name: 'Invoices' });
+    expect(within(invoices).getByRole('link', { name: 'INV-1002 · Progress invoice' })).toHaveAttribute('href', '/payments/invoices/inv-1');
+    expect(screen.getByRole('link', { name: 'Receipt' }).getAttribute('href')).toContain('/api/payments/pay1/receipt');
+    const form = screen.getByRole('form', { name: 'Record a payment' });
+    expect(within(form).getByLabelText('Apply to')).toHaveValue('inv-1');
+    expect(within(form).getByLabelText('Amount')).toHaveValue('19282');
+    fireEvent.click(within(form).getByRole('button', { name: 'Record payment' }));
+    await waitFor(() => expect(sent).toMatchObject({ invoiceId: 'inv-1', paymentItemId: null, amountCents: 1_928_200 }));
+  });
+
   it('records a payment, asking for confirmation when it is more than the balance', async () => {
     const sent: Record<string, unknown>[] = [];
     mockApi(

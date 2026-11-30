@@ -23,10 +23,10 @@ describe('dashboard shell (signed in)', () => {
 
   it('renders a planned-module page for each planned module route', async () => {
     mockApi(signedInRoutes());
-    renderApp('/payments');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Payments & Deposits' })).toBeInTheDocument();
-    expect(screen.getByText('Planned · Milestone 8')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Payments & Deposits' })).toHaveAttribute('aria-current', 'page');
+    renderApp('/schedule');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Scheduling & Tasks' })).toBeInTheDocument();
+    expect(screen.getByText('Planned · Milestone 9')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Scheduling & Tasks' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows a not-found page for unknown routes', async () => {

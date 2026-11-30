@@ -276,6 +276,14 @@ export default function CustomerPage() {
           )}
 
           {can('projects:read') && <ProjectsCard projects={projects} />}
+          {can('invoices:read') && projects.length > 0 && (
+            <Card title="Account">
+              <p className="text-sm text-ivory-muted">Invoices, payments and the balance for this customer's projects.</p>
+              <Link to={`/payments/statements?customer=${customer.id}`} className="btn-secondary mt-3 px-3 py-1.5 text-sm">
+                View statement
+              </Link>
+            </Card>
+          )}
 
           <Card title={`Leads (${leads.length})`}>
             {leads.length === 0 ? (

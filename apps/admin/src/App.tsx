@@ -24,6 +24,8 @@ import CustomerPage from './pages/customers/CustomerPage';
 import { CampaignsPage, MarketingLayout, MarketingReportPage, SourcesPage } from './pages/marketing/MarketingPages';
 import { ProfitabilityPage, ProjectsLayout, ProjectsListPage, VendorsPage } from './pages/projects/ProjectsPages';
 import ProjectPage from './pages/projects/ProjectPage';
+import { BillingSettingsPage, InvoicesListPage, PaymentsLayout, PaymentsListPage, ReceivablesPage, StatementsPage } from './pages/payments/PaymentsPages';
+import InvoicePage from './pages/payments/InvoicePage';
 
 function SettingsHome() {
   const { can } = useAuth();
@@ -184,6 +186,35 @@ export default function App() {
           element={
             <RequirePermission permission={['projects:read', 'projects:field']}>
               <ProjectPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="payments"
+          element={
+            <RequirePermission permission="invoices:read">
+              <PaymentsLayout />
+            </RequirePermission>
+          }
+        >
+          <Route index element={<ReceivablesPage />} />
+          <Route path="invoices" element={<InvoicesListPage />} />
+          <Route path="received" element={<PaymentsListPage />} />
+          <Route path="statements" element={<StatementsPage />} />
+          <Route
+            path="settings"
+            element={
+              <RequirePermission permission="invoices:write">
+                <BillingSettingsPage />
+              </RequirePermission>
+            }
+          />
+        </Route>
+        <Route
+          path="payments/invoices/:id"
+          element={
+            <RequirePermission permission="invoices:read">
+              <InvoicePage />
             </RequirePermission>
           }
         />
