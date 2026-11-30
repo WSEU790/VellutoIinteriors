@@ -23,6 +23,7 @@ import { CloseDate, describeOpportunityActivity, MoneyInput, OpportunityBadge } 
 import { Card, Detail, errorText, LogActivityForm, Timeline } from '../../components/record';
 import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
 import { EstimateStatusBadge } from '../../components/estimates';
+import { ProjectsCard } from '../../components/projects';
 import { NewEstimateDialog } from '../estimates/EstimatesPages';
 
 export default function OpportunityPage() {
@@ -246,6 +247,7 @@ export default function OpportunityPage() {
               )}
             </Card>
           )}
+          {can('projects:read') && <ProjectsCard projects={data.projects} />}
           <Card title="Where it came from">
             <dl className="space-y-3 text-sm">
               <Detail

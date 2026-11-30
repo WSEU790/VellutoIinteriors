@@ -15,10 +15,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Renders children only for users with the permission; otherwise an explanation. */
-export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
+/** Renders children only for users with the permission (or any of a list); otherwise an explanation. */
+export function RequirePermission({ permission, children }: { permission: Permission | Permission[]; children: ReactNode }) {
   const { can } = useAuth();
-  if (can(permission)) return <>{children}</>;
+  if ([permission].flat().some(can)) return <>{children}</>;
   return (
     <div className="card p-6 text-ivory-muted" role="alert">
       You don't have access to this page. Ask an owner or administrator if you need it.

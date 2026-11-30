@@ -40,8 +40,8 @@ export interface ModuleDef {
   /** Roadmap milestone that delivers the module (docs/ROADMAP.md). */
   milestone: number;
   status: 'planned' | 'available';
-  /** Hidden from navigation for roles without this permission. */
-  permission?: Permission;
+  /** Hidden from navigation for roles without this permission (or any of these). */
+  permission?: Permission | Permission[];
 }
 
 export const modules: ModuleDef[] = [
@@ -142,13 +142,14 @@ export const modules: ModuleDef[] = [
     icon: Hammer,
     summary: 'Every job from signed proposal to final walkthrough.',
     capabilities: [
-      'Phases: design, ordering, demolition, installation and punch list',
-      'Status, completion percentage and site notes',
-      'Crew and subcontractor assignments',
-      'Completion sign-off and warranty dates',
+      'Projects created from accepted estimates, with the accepted scope and payment schedule',
+      'Milestones, tasks, installation visits and crew assignments',
+      'Materials, vendors and change orders approved on record',
+      'Payments, job costs, profitability, punch list and completion sign-off',
     ],
     milestone: 7,
-    status: 'planned',
+    status: 'available',
+    permission: ['projects:read', 'projects:field'],
   },
   {
     number: 7,

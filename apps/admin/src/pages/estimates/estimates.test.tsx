@@ -286,6 +286,89 @@ describe('issued versions', () => {
     expect(submit).toBeEnabled();
   });
 
+  it('asks whether a second accepted estimate on the opportunity is additional work', async () => {
+    const sent: Record<string, unknown>[] = [];
+    const issued = version(1, 'issued');
+    mockApi(
+      routes('sales', [issued], {
+        [`POST /api/estimates/${EST}/accept`]: (body) => {
+          sent.push(body as Record<string, unknown>);
+          if (!(body as { additionalWork?: boolean }).additionalWork) {
+            const message = 'E-1000 has already been accepted on this opportunity. If this estimate is additional work, confirm it. A change to accepted work belongs in a change order on its project.';
+            return jsonResponse({ error: message, fieldErrors: { additionalWork: message } }, 409);
+          }
+          const t = calculateEstimate(issued.content);
+          return jsonResponse({
+            ...issued,
+            status: 'accepted',
+            acceptance: { acceptedAt: new Date().toISOString(), signerName: 'Maria Santos', signerEmail: null, method: 'signed_proposal', selectedLineKeys: ['l1', 'l2', 'q'], ...t, acceptedAfterExpiry: false, note: null, recordedBy: { id: ME, fullName: 'Olivia Owner' }, recordedAt: new Date().toISOString() },
+          });
+        },
+      }),
+    );
+    renderApp(`/estimates/${EST}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record acceptance' }));
+    const dialog = screen.getByRole('dialog', { name: 'Record acceptance of version 1' });
+    const submit = within(dialog).getByRole('button', { name: 'Record acceptance' });
+    fireEvent.click(submit);
+    expect(await within(dialog).findByText('Another estimate on this opportunity has already been accepted.')).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /This is additional work/ }));
+    fireEvent.click(submit);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]).not.toHaveProperty('additionalWork');
+    expect(sent[1]).toMatchObject({ additionalWork: true });
+    expect(await screen.findByText(/Accepted as additional work: \$46,001.00 is added to the opportunity's value/)).toBeInTheDocument();
+  });
+
+  it('starts a project from an accepted estimate, and only owners authorize a second one', async () => {
+    let created: Record<string, unknown> | undefined;
+    const t = calculateEstimate(content());
+    const accepted = version(1, 'accepted', {
+      acceptance: { acceptedAt: '2026-11-25T15:00:00Z', signerName: 'Maria Santos', signerEmail: null, method: 'signed_proposal', selectedLineKeys: ['l1', 'l2', 'q'], ...t, acceptedAfterExpiry: false, note: null, recordedBy: { id: ME, fullName: 'Olivia Owner' }, recordedAt: '2026-11-25T15:00:00Z' },
+    });
+    const PID = 'p0000000-0000-4000-8000-000000000001';
+    const base = routes('project_manager', [accepted], {
+      [`GET /api/estimates/${EST}`]: () => jsonResponse({ ...detail([accepted], { status: 'accepted' }) }),
+      'GET /api/projects/people': () => jsonResponse({ items: [{ id: 'pm', fullName: 'Pat Manager', role: 'project_manager' }] }),
+      'POST /api/projects': (body) => {
+        created = body as Record<string, unknown>;
+        return jsonResponse({ project: { id: PID } }, 201);
+      },
+      [`GET /api/projects/${PID}`]: () => jsonResponse({ error: 'Not loaded in this test' }, 404),
+    });
+    mockApi(base);
+    const { unmount } = renderApp(`/estimates/${EST}`);
+    const card = await screen.findByRole('region', { name: 'Projects' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Create project' }));
+    const dialog = screen.getByRole('dialog', { name: 'Create project' });
+    expect(within(dialog).getByLabelText('Project title')).toHaveValue('Kitchen, Santos');
+    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'Pat Manager' })).toBeInTheDocument());
+    fireEvent.change(within(dialog).getByLabelText('Project manager'), { target: { value: 'pm' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
+    await waitFor(() => expect(created).toEqual({ estimateId: EST, title: 'Kitchen, Santos', projectManagerUserId: 'pm', startOn: null, targetCompletionOn: null }));
+    expect(await screen.findByText('Not loaded in this test')).toBeInTheDocument();
+    unmount();
+
+    // Once a project exists: a link for everyone, and the authorization only for owners.
+    const withProject = { ...detail([accepted], { status: 'accepted' }), projects: [{ id: PID, number: 1001, title: 'Kitchen, Santos', status: 'planning' as const }] };
+    mockApi({ ...base, [`GET /api/estimates/${EST}`]: () => jsonResponse(withProject) });
+    const second = renderApp(`/estimates/${EST}`);
+    const pmCard = await screen.findByRole('region', { name: 'Projects' });
+    expect(within(pmCard).getByRole('link', { name: 'P-1001 Kitchen, Santos' })).toHaveAttribute('href', `/projects/${PID}`);
+    expect(within(pmCard).queryByRole('button')).not.toBeInTheDocument();
+    second.unmount();
+    mockApi({ ...base, ...signedInRoutes(sessionFor('owner')), [`GET /api/estimates/${EST}`]: () => jsonResponse(withProject) });
+    renderApp(`/estimates/${EST}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Authorize another project…' }));
+    const auth = screen.getByRole('dialog', { name: 'Authorize another project' });
+    expect(within(auth).getByText(/already became P-1001/)).toBeInTheDocument();
+    const go = within(auth).getByRole('button', { name: 'Create additional project' });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(auth).getByLabelText('Why is another project needed?'), { target: { value: 'Phase 2 billed separately' } });
+    expect(go).toBeEnabled();
+  });
+
   it('revises into a new draft, and is read-only for bookkeepers', async () => {
     let revised = false;
     mockApi(

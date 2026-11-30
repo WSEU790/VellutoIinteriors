@@ -14,6 +14,7 @@ const IN_PLACE = [
   'Customer records with properties, maintenance plans and one combined history',
   'A sales pipeline with configurable stages, forecasts and win/loss results',
   'Estimates with a price catalogue, revisions and branded PDF proposals',
+  'Projects from accepted estimates: schedules, crews, change orders, payments and job costs',
   'Versioned database migrations and a nightly backup job for the server',
   'Website consultation requests flow straight into the CRM',
 ];
@@ -39,7 +40,7 @@ export default function Dashboard() {
         {can('leads:read') ? <LeadsCard /> : (
         <section className="card relative overflow-hidden p-5 sm:p-7 lg:col-span-2" aria-labelledby="foundation-heading">
           <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-teal-600/10 blur-3xl" aria-hidden="true" />
-          <span className="badge-teal">Milestones 1–6 complete</span>
+          <span className="badge-teal">Milestones 1–7 complete</span>
           <h2 id="foundation-heading" className="mt-4 font-display text-[1.75rem] font-light leading-tight text-ivory">
             Your account is ready
           </h2>

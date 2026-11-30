@@ -23,6 +23,7 @@ import { describeCustomerEntry, emptyProperty, mapLink, MaintenanceBadge, matche
 import { LeadStatusBadge } from '../../components/leads';
 import { CloseDate, OpportunityBadge } from '../../components/pipeline';
 import { NewOpportunityDialog } from '../pipeline/NewOpportunityDialog';
+import { ProjectsCard } from '../../components/projects';
 import { Card, ContactButtons, Detail, errorText, LogActivityForm, Timeline } from '../../components/record';
 import { Alert, Dialog, Field, SelectField, Spinner } from '../../components/ui';
 import { KindToggle } from './NewCustomerDialog';
@@ -79,7 +80,7 @@ export default function CustomerPage() {
     );
   }
 
-  const { customer, properties, leads, opportunities, history, possibleDuplicates } = data;
+  const { customer, properties, leads, opportunities, projects, history, possibleDuplicates } = data;
   const active = properties.filter((p) => !p.archived);
   const archived = properties.filter((p) => p.archived);
   const isBusiness = customer.kind === 'business';
@@ -273,6 +274,8 @@ export default function CustomerPage() {
               )}
             </Card>
           )}
+
+          {can('projects:read') && <ProjectsCard projects={projects} />}
 
           <Card title={`Leads (${leads.length})`}>
             {leads.length === 0 ? (

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Ban, CircleCheck, CircleX, Copy, Download, Eye, Trash } from 'lucide-react';
+import { ArrowLeft, Ban, CircleCheck, CircleX, Copy, Download, Eye, Hammer, Trash } from 'lucide-react';
 import {
   ACCEPTANCE_METHOD_LABELS,
   ACCEPTANCE_METHODS,
@@ -10,6 +10,7 @@ import {
   estimateNumber,
   formatDifference,
   formatUsd,
+  projectNumber,
   SECTION_KIND_LABELS,
   selectionProblem,
   type AcceptanceMethod,
@@ -29,6 +30,9 @@ import { dayToDate, isoDay } from '../../components/pipeline';
 import { Card, errorText, Timeline } from '../../components/record';
 import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
 import { EstimateEditor } from './EstimateEditor';
+import { ReasonDialog } from '../../components/ReasonDialog';
+import { ProjectStatusBadge } from '../../components/projects';
+import { CreateProjectDialog } from '../projects/CreateProjectDialog';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const day = (d: string | null) => (d ? formatDate(dayToDate(d).toISOString()) : '—');
@@ -45,7 +49,7 @@ export default function EstimatePage() {
   const customer = useApiData<CustomerDetailResponse>(data ? `/api/customers/${data.estimate.customer.id}` : null).data;
   useDocumentTitle(data ? `${estimateNumber(data.estimate.number)} ${data.estimate.title}` : 'Estimate');
 
-  const [dialog, setDialog] = useState<'issue' | 'accept' | 'decline' | 'void' | null>(null);
+  const [dialog, setDialog] = useState<'issue' | 'accept' | 'decline' | 'void' | 'project' | null>(null);
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -245,6 +249,35 @@ export default function EstimatePage() {
                 </p>
               )}
             </Card>
+            {e.status === 'accepted' && (can('projects:read') || can('projects:write')) && (
+              <Card title="Projects">
+                {data.projects.length === 0 ? (
+                  <p className="text-sm text-ivory-muted">No project yet. Starting one copies the accepted scope and payment schedule; this estimate stays as accepted.</p>
+                ) : (
+                  <ul className="space-y-2 text-sm">
+                    {data.projects.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-2">
+                        <Link to={`/projects/${p.id}`} className="text-gold-light hover:underline">
+                          {projectNumber(p.number)} {p.title}
+                        </Link>
+                        <ProjectStatusBadge status={p.status} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {can('projects:write') && data.projects.length === 0 && (
+                  <button type="button" className="btn-primary mt-3 w-full" onClick={() => setDialog('project')}>
+                    <Hammer className="h-4 w-4" aria-hidden="true" />
+                    Create project
+                  </button>
+                )}
+                {can('projects:manage') && data.projects.length > 0 && (
+                  <button type="button" className="btn-ghost mt-3 w-full text-sm" onClick={() => setDialog('project')}>
+                    Authorize another project…
+                  </button>
+                )}
+              </Card>
+            )}
             <Card title="Trail">
               <Timeline items={data.events.map(describeEstimateEvent)} />
             </Card>
@@ -261,8 +294,14 @@ export default function EstimatePage() {
         />
       )}
       {dialog === 'accept' && v && (
-        <AcceptDialog version={v} defaultSigner={e.customer.name} onClose={() => setDialog(null)} onAccepted={(a) => void after(a, `Accepted. The opportunity is won at ${formatUsd(a.acceptance!.totalCents)}.`)} />
+        <AcceptDialog
+          version={v}
+          defaultSigner={e.customer.name}
+          onClose={() => setDialog(null)}
+          onAccepted={(a, additional) => void after(a, additional ? `Accepted as additional work: ${formatUsd(a.acceptance!.totalCents)} is added to the opportunity's value.` : `Accepted. The opportunity is won at ${formatUsd(a.acceptance!.totalCents)}.`)}
+        />
       )}
+      {dialog === 'project' && <CreateProjectDialog estimate={{ id: e.id, number: e.number, opportunityTitle: e.opportunity.title }} existing={data.projects} onClose={() => setDialog(null)} />}
       {dialog === 'decline' && v && <ReasonDialog title={`Record decline of version ${v.version}`} label="Why did the customer decline?" action="Record decline" onClose={() => setDialog(null)} onSubmit={(reason) => apiPost<EstimateVersionDetail>(`/api/estimates/${e.id}/decline`, { version: v.version, reason }).then((d) => after(d, 'Decline recorded. You can revise the estimate.'))} />}
       {dialog === 'void' && (
         <ReasonDialog
@@ -443,11 +482,13 @@ function IssueDialog({ version, opportunityId, onClose, onIssued }: { version: E
   );
 }
 
-function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { version: EstimateVersionDetail; defaultSigner: string; onClose: () => void; onAccepted: (v: EstimateVersionDetail) => void }) {
+function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { version: EstimateVersionDetail; defaultSigner: string; onClose: () => void; onAccepted: (v: EstimateVersionDetail, additionalWork: boolean) => void }) {
   const choiceSections = v.content.sections.filter((s) => s.kind !== 'included' && s.lines.length);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(v.content.sections.flatMap((s) => (s.kind === 'included' ? [] : s.lines.filter((l) => l.selected).map((l) => l.key)))));
   const [form, setForm] = useState({ signerName: defaultSigner, signerEmail: '', method: 'signed_proposal' as AcceptanceMethod, acceptedAt: isoDay(new Date()), note: '' });
   const [lateOk, setLateOk] = useState(false);
+  // Set once the API says another estimate on the opportunity is already accepted.
+  const [additional, setAdditional] = useState<{ asked: boolean; confirmed: boolean }>({ asked: false, confirmed: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const included = v.content.sections.filter((s) => s.kind === 'included').flatMap((s) => s.lines.map((l) => l.key));
@@ -474,10 +515,15 @@ function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { vers
           selectedLineIds: [...chosen],
           note: form.note,
           ...(v.expired ? { acceptExpired: lateOk } : {}),
+          ...(additional.confirmed ? { additionalWork: true } : {}),
         }),
+        additional.confirmed,
       );
     } catch (err) {
-      setErrors(err instanceof ApiError ? { form: err.message, ...err.fieldErrors } : { form: 'Something went wrong.' });
+      if (err instanceof ApiError && err.fieldErrors.additionalWork) {
+        setAdditional({ asked: true, confirmed: false });
+        setErrors({});
+      } else setErrors(err instanceof ApiError ? { form: err.message, ...err.fieldErrors } : { form: 'Something went wrong.' });
       setBusy(false);
     }
   };
@@ -491,7 +537,7 @@ function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { vers
           <button type="button" className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form="accept-form" className="btn-primary" disabled={busy || !!problem || (v.expired && !lateOk)}>
+          <button type="submit" form="accept-form" className="btn-primary" disabled={busy || !!problem || (v.expired && !lateOk) || (additional.asked && !additional.confirmed)}>
             {busy && <Spinner />}
             Record acceptance
           </button>
@@ -563,70 +609,18 @@ function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { vers
             This proposal expired on {day(v.content.validUntil)}. The customer accepted it anyway; record that in the trail.
           </label>
         )}
-        <p className="text-xs text-ivory-dim">Recording acceptance locks the estimate, wins the opportunity at this total and freezes the payment amounts.</p>
+        {additional.asked && (
+          <div className="space-y-2 rounded-lg border border-gold/30 bg-gold/[0.05] p-3 text-sm" role="alert">
+            <p className="text-ivory">Another estimate on this opportunity has already been accepted.</p>
+            <p className="text-ivory-muted">If this is additional work, its total is added to the opportunity's value and it becomes its own project. If it changes work already accepted, don't record it here: make a change order on that project instead.</p>
+            <label className="flex items-start gap-2 text-ivory-muted">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#b89a64]" checked={additional.confirmed} onChange={(e) => setAdditional({ asked: true, confirmed: e.target.checked })} />
+              This is additional work, accepted separately.
+            </label>
+          </div>
+        )}
+        <p className="text-xs text-ivory-dim">Recording acceptance locks the estimate, wins the opportunity and freezes the payment amounts.</p>
       </form>
-    </Dialog>
-  );
-}
-
-function ReasonDialog({
-  title,
-  label,
-  action,
-  note,
-  danger = false,
-  onClose,
-  onSubmit,
-}: {
-  title: string;
-  label: string;
-  action: string;
-  note?: string;
-  danger?: boolean;
-  onClose: () => void;
-  onSubmit: (reason: string) => Promise<unknown>;
-}) {
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={danger ? 'btn-danger' : 'btn-primary'}
-            disabled={busy || !reason.trim()}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                await onSubmit(reason);
-              } catch (err) {
-                setError(errorText(err));
-                setBusy(false);
-              }
-            }}
-          >
-            {busy && <Spinner />}
-            {action}
-          </button>
-        </>
-      }
-    >
-      {error && <Alert tone="error">{error}</Alert>}
-      <div>
-        <label htmlFor="reason" className="label">
-          {label}
-        </label>
-        <textarea id="reason" className="input min-h-[4rem]" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} />
-      </div>
-      {note && <p className="text-xs text-ivory-dim">{note}</p>}
     </Dialog>
   );
 }

@@ -22,6 +22,8 @@ import { PipelineBoardView, PipelineLayout, PipelineListView, PipelineResultsVie
 import PipelineStagesPage from './pages/settings/PipelineStagesPage';
 import CustomerPage from './pages/customers/CustomerPage';
 import { CampaignsPage, MarketingLayout, MarketingReportPage, SourcesPage } from './pages/marketing/MarketingPages';
+import { ProfitabilityPage, ProjectsLayout, ProjectsListPage, VendorsPage } from './pages/projects/ProjectsPages';
+import ProjectPage from './pages/projects/ProjectPage';
 
 function SettingsHome() {
   const { can } = useAuth();
@@ -148,6 +150,40 @@ export default function App() {
           element={
             <RequirePermission permission="pipeline:read">
               <OpportunityPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="projects"
+          element={
+            <RequirePermission permission={['projects:read', 'projects:field']}>
+              <ProjectsLayout />
+            </RequirePermission>
+          }
+        >
+          <Route index element={<ProjectsListPage />} />
+          <Route
+            path="vendors"
+            element={
+              <RequirePermission permission={['projects:read', 'projects:financials']}>
+                <VendorsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="profitability"
+            element={
+              <RequirePermission permission="projects:financials">
+                <ProfitabilityPage />
+              </RequirePermission>
+            }
+          />
+        </Route>
+        <Route
+          path="projects/:id"
+          element={
+            <RequirePermission permission={['projects:read', 'projects:field']}>
+              <ProjectPage />
             </RequirePermission>
           }
         />

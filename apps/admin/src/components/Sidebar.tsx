@@ -5,7 +5,7 @@ import { BrandMark } from './BrandMark';
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
-  const visible = modules.filter((m) => !m.permission || can(m.permission));
+  const visible = modules.filter((m) => !m.permission || [m.permission].flat().some(can));
   return (
     <div className="flex h-full flex-col bg-onyx-950">
       <div className="flex h-16 shrink-0 items-center border-b border-white/[0.06] px-5">
