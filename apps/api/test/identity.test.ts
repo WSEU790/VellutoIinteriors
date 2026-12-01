@@ -75,7 +75,8 @@ describe.skipIf(!TEST_DATABASE_URL)('identity and access (PostgreSQL)', () => {
       const done = await agent.post('/api/auth/setup/complete').send({ token: setupLink.token, password: OWNER.password }).expect(200);
       expect(done.body).toMatchObject({ user: { email: OWNER.email, role: 'owner' } });
       expect(done.body.permissions).toEqual(expect.arrayContaining(['users:manage', 'audit:read', 'leads:write', 'marketing:manage']));
-      await agent.get('/api/auth/session').expect(200);
+      // The session names the business time zone, so the dashboard's "today" matches the server's.
+      expect((await agent.get('/api/auth/session').expect(200)).body.timeZone).toBe('America/New_York');
 
       // The link works once.
       await browser().post('/api/auth/setup/inspect').send({ token: setupLink.token }).expect(404);

@@ -131,6 +131,8 @@ export interface SessionResponse {
   permissions: Permission[];
   /** When the session ends at the latest, regardless of activity. */
   expiresAt: string;
+  /** The business time zone (IANA name). "Today" follows it, on the server and in the dashboard. */
+  timeZone: string;
 }
 
 export interface UserSummary {

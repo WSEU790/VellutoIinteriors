@@ -27,7 +27,7 @@ import {
 import { ApiError, apiGet, apiPut } from '../../lib/api';
 import { centsToInput, parseMoney } from '../../lib/format';
 import { bpToInput, parsePercent } from '../../components/estimates';
-import { isoDay } from '../../components/pipeline';
+import { businessToday } from '../../lib/dates';
 import { Alert, Dialog, Field, Spinner } from '../../components/ui';
 
 let counter = 0;
@@ -147,7 +147,7 @@ export function EstimateEditor({
 
   const totals = useMemo(() => calculateEstimate(content), [content]);
   const differences = useMemo(() => alternativeDifferences(content), [content]);
-  const problems = useMemo(() => [...issueProblems(content, isoDay(new Date())), ...(invalid.size ? ['Fix the highlighted amounts.'] : [])], [content, invalid]);
+  const problems = useMemo(() => [...issueProblems(content, businessToday()), ...(invalid.size ? ['Fix the highlighted amounts.'] : [])], [content, invalid]);
 
   const save = async (thenIssue = false) => {
     if (invalid.size) return setError('Fix the highlighted amounts before saving.');

@@ -78,6 +78,7 @@ async function main() {
     sessionIdleHours: config.session.idleHours,
     sessionMaxDays: config.session.maxDays,
     passwordParams: { logN: config.passwordHashLogN, r: 8, p: 3 },
+    timeZone: config.businessTimeZone,
   });
 
   const { version } = apiPackage();

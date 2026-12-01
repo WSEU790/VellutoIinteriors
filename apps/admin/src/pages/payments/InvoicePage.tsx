@@ -18,7 +18,7 @@ import { useApiData } from '../../lib/useApiData';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { describeInvoiceEvent, InvoiceStateBadge } from '../../components/invoices';
 import { day, parseSignedMoney, signedCentsToInput, useAction } from '../../components/projects';
-import { isoDay } from '../../components/pipeline';
+import { businessToday } from '../../lib/dates';
 import { Card, Timeline } from '../../components/record';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { Alert, Dialog, Field, Spinner, formatDateTime } from '../../components/ui';
@@ -314,7 +314,7 @@ function DraftEditor({ inv, onSaved, onIssue }: { inv: InvoiceDetail; onSaved: (
 }
 
 function IssueDialog({ inv, onClose, onIssued }: { inv: InvoiceDetail; onClose: () => void; onIssued: (n: InvoiceDetail) => void }) {
-  const [issueDate, setIssueDate] = useState(isoDay(new Date()));
+  const [issueDate, setIssueDate] = useState(businessToday());
   const [dueDate, setDueDate] = useState(inv.dueDate ?? '');
   const action = useAction();
   return (
@@ -341,7 +341,7 @@ function IssueDialog({ inv, onClose, onIssued }: { inv: InvoiceDetail; onClose: 
       {action.error && <Alert tone="error">{action.error.message}</Alert>}
       <p className="text-sm text-ivory-muted">The invoice gets the next number and can't be changed afterwards; a mistake is corrected by voiding it and issuing a new one.</p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Issue date" type="date" max={isoDay(new Date())} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} error={action.error?.fields.issueDate} />
+        <Field label="Issue date" type="date" max={businessToday()} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} error={action.error?.fields.issueDate} />
         <Field label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} hint="Empty: from the billing settings" error={action.error?.fields.dueDate} />
       </div>
     </Dialog>

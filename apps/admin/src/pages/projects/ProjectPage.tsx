@@ -25,7 +25,7 @@ import { useAuth, useSession } from '../../auth/AuthProvider';
 import { api, apiPatch, apiPost } from '../../lib/api';
 import { useApiData } from '../../lib/useApiData';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
-import { isoDay } from '../../components/pipeline';
+import { businessToday } from '../../lib/dates';
 import { Card, Detail, Timeline } from '../../components/record';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { ProjectStatusBadge, describeProjectEvent, day, useAction } from '../../components/projects';
@@ -466,7 +466,7 @@ function PunchAndCompletion(props: TabProps) {
 }
 
 function CompleteDialog({ data, act, onClose }: { data: ProjectDetailResponse; act: Act; onClose: () => void }) {
-  const [form, setForm] = useState({ signedBy: data.project.customer.name, signedOn: isoDay(new Date()), note: '' });
+  const [form, setForm] = useState({ signedBy: data.project.customer.name, signedOn: businessToday(), note: '' });
   const action = useAction();
   const outstanding = data.reconciliation?.outstandingCents ?? 0;
   return (
@@ -494,7 +494,7 @@ function CompleteDialog({ data, act, onClose }: { data: ProjectDetailResponse; a
       <p className="text-sm text-ivory-muted">Record the customer's sign-off of the final walkthrough.{outstanding > 0 && ' The final payment becomes due.'}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Signed off by" value={form.signedBy} onChange={(e) => setForm((f) => ({ ...f, signedBy: e.target.value }))} />
-        <Field label="Date" type="date" max={isoDay(new Date())} value={form.signedOn} onChange={(e) => setForm((f) => ({ ...f, signedOn: e.target.value }))} error={action.error?.fields.signedOn} />
+        <Field label="Date" type="date" max={businessToday()} value={form.signedOn} onChange={(e) => setForm((f) => ({ ...f, signedOn: e.target.value }))} error={action.error?.fields.signedOn} />
       </div>
       <Field label="Note (optional)" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
     </Dialog>

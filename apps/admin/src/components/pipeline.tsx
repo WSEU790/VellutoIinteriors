@@ -11,6 +11,7 @@ import {
 import { centsToInput, formatDate, formatMoney, parseMoney } from '../lib/format';
 import type { TimelineItem } from './record';
 import { Field } from './ui';
+import { businessToday } from '../lib/dates';
 
 /** A sensible starting title for the lead's opportunity: "Kitchen remodeling, Santos". */
 export function defaultOpportunityTitle(lead: Pick<LeadDetail, 'name' | 'service'>): string {
@@ -36,7 +37,7 @@ export function isoDay(d: Date): string {
 /** Expected close date, flagged when it has passed while still open. */
 export function CloseDate({ day, open, className = '' }: { day: string | null; open: boolean; className?: string }) {
   if (!day) return <span className={`text-ivory-dim ${className}`}>No close date</span>;
-  const overdue = open && day < isoDay(new Date());
+  const overdue = open && day < businessToday();
   return (
     <span className={`inline-flex items-center gap-1 ${overdue ? 'text-danger' : 'text-ivory-dim'} ${className}`}>
       <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />

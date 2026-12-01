@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { hasPermission, type Permission, type SessionResponse } from '@velluto/shared';
 import { ApiError, apiGet, apiPost, onUnauthorized } from '../lib/api';
+import { setBusinessTimeZone } from '../lib/dates';
 
 type AuthState = { status: 'loading' } | { status: 'signed-out'; reason?: 'expired' } | { status: 'signed-in'; session: SessionResponse };
 
@@ -16,13 +17,19 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** A signed-in state; dates in the dashboard follow the session's business time zone from now on. */
+function signedIn(session: SessionResponse): AuthState {
+  setBusinessTimeZone(session.timeZone);
+  return { status: 'signed-in', session };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
 
   useEffect(() => {
     const controller = new AbortController();
     apiGet<SessionResponse>('/api/auth/session', controller.signal)
-      .then((session) => setState({ status: 'signed-in', session }))
+      .then((session) => setState(signedIn(session)))
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setState({ status: 'signed-out' });
@@ -41,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const session = await apiPost<SessionResponse>('/api/auth/login', { email, password });
-    setState({ status: 'signed-in', session });
+    setState(signedIn(session));
   }, []);
 
   const signOut = useCallback(async () => {
@@ -54,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const adopt = useCallback((session: SessionResponse) => setState({ status: 'signed-in', session }), []);
+  const adopt = useCallback((session: SessionResponse) => setState(signedIn(session)), []);
 
   const value = useMemo<AuthContextValue>(
     () => ({

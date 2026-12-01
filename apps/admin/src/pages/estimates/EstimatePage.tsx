@@ -26,7 +26,8 @@ import { formatDate } from '../../lib/format';
 import { useApiData } from '../../lib/useApiData';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { bpToInput, describeEstimateEvent, EstimateStatusBadge, VersionStatusBadge } from '../../components/estimates';
-import { dayToDate, isoDay } from '../../components/pipeline';
+import { dayToDate } from '../../components/pipeline';
+import { businessToday } from '../../lib/dates';
 import { Card, errorText, Timeline } from '../../components/record';
 import { Alert, Dialog, Field, SelectField, Spinner, formatDateTime } from '../../components/ui';
 import { EstimateEditor } from './EstimateEditor';
@@ -485,7 +486,7 @@ function IssueDialog({ version, opportunityId, onClose, onIssued }: { version: E
 function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { version: EstimateVersionDetail; defaultSigner: string; onClose: () => void; onAccepted: (v: EstimateVersionDetail, additionalWork: boolean) => void }) {
   const choiceSections = v.content.sections.filter((s) => s.kind !== 'included' && s.lines.length);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(v.content.sections.flatMap((s) => (s.kind === 'included' ? [] : s.lines.filter((l) => l.selected).map((l) => l.key)))));
-  const [form, setForm] = useState({ signerName: defaultSigner, signerEmail: '', method: 'signed_proposal' as AcceptanceMethod, acceptedAt: isoDay(new Date()), note: '' });
+  const [form, setForm] = useState({ signerName: defaultSigner, signerEmail: '', method: 'signed_proposal' as AcceptanceMethod, acceptedAt: businessToday(), note: '' });
   const [lateOk, setLateOk] = useState(false);
   // Set once the API says another estimate on the opportunity is already accepted.
   const [additional, setAdditional] = useState<{ asked: boolean; confirmed: boolean }>({ asked: false, confirmed: false });
@@ -504,7 +505,7 @@ function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { vers
     setErrors({});
     try {
       // Today means now; an earlier date is recorded at midday that day.
-      const at = form.acceptedAt === isoDay(new Date()) ? new Date() : new Date(`${form.acceptedAt}T12:00:00`);
+      const at = form.acceptedAt === businessToday() ? new Date() : new Date(`${form.acceptedAt}T12:00:00`);
       onAccepted(
         await apiPost<EstimateVersionDetail>(`/api/estimates/${v.estimateId}/accept`, {
           version: v.version,
@@ -595,7 +596,7 @@ function AcceptDialog({ version: v, defaultSigner, onClose, onAccepted }: { vers
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField label="How" value={form.method} onChange={(x) => setForm((f) => ({ ...f, method: x as AcceptanceMethod }))} options={ACCEPTANCE_METHODS.map((m) => ({ value: m, label: ACCEPTANCE_METHOD_LABELS[m] }))} />
-          <Field label="Date" type="date" max={isoDay(new Date())} value={form.acceptedAt} onChange={set('acceptedAt')} error={errors.acceptedAt} />
+          <Field label="Date" type="date" max={businessToday()} value={form.acceptedAt} onChange={set('acceptedAt')} error={errors.acceptedAt} />
         </div>
         <div>
           <label htmlFor="accept-note" className="label">

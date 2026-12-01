@@ -43,6 +43,8 @@ export interface IdentityOptions {
   lockMinutes?: number;
   inviteTtlHours?: number;
   resetTtlHours?: number;
+  /** The business time zone, sent with the session so the dashboard's "today" matches the server's. */
+  timeZone?: string;
 }
 
 /** Where a request came from, for sessions and the audit log. */
@@ -93,7 +95,7 @@ export class IdentityService {
     private readonly pool: pg.Pool,
     options: IdentityOptions,
   ) {
-    this.options = { maxFailedLogins: 5, lockMinutes: 15, inviteTtlHours: 72, resetTtlHours: 24, ...options };
+    this.options = { maxFailedLogins: 5, lockMinutes: 15, inviteTtlHours: 72, resetTtlHours: 24, timeZone: 'America/New_York', ...options };
   }
 
   /** A hash to verify against when there is no real one, so failures take the same time. */
@@ -103,7 +105,7 @@ export class IdentityService {
   }
 
   sessionResponse(ctx: { user: SessionUser; expiresAt: Date }): SessionResponse {
-    return { user: ctx.user, permissions: permissionsFor(ctx.user.role), expiresAt: ctx.expiresAt.toISOString() };
+    return { user: ctx.user, permissions: permissionsFor(ctx.user.role), expiresAt: ctx.expiresAt.toISOString(), timeZone: this.options.timeZone };
   }
 
   private async startSession(db: Queryable, user: SessionUser, meta: RequestMeta): Promise<SessionGrant> {

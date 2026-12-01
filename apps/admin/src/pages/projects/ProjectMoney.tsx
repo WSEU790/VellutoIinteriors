@@ -36,7 +36,7 @@ import {
 import { apiGet, apiPatch, apiPost, apiPut } from '../../lib/api';
 import { centsToInput, parseMoney } from '../../lib/format';
 import { bpToInput, parsePercent } from '../../components/estimates';
-import { isoDay } from '../../components/pipeline';
+import { businessToday } from '../../lib/dates';
 import { Card, errorText } from '../../components/record';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { ChangeOrderStatusBadge, Money, PaymentStatusBadge, day, parseSignedMoney, signedCentsToInput, useAction } from '../../components/projects';
@@ -394,12 +394,12 @@ function ChangeOrderEditor({ co, data, onSaved }: { co: ChangeOrderDetail; data:
 }
 
 function ApproveDialog({ co, data, defaultSigner, onClose, onDone }: { co: ChangeOrderDetail; data: ProjectDetailResponse; defaultSigner: string; onClose: () => void; onDone: (c: ChangeOrderDetail) => void }) {
-  const [form, setForm] = useState({ signerName: defaultSigner, method: 'signed_change_order' as ApprovalMethod, date: isoDay(new Date()), note: '' });
+  const [form, setForm] = useState({ signerName: defaultSigner, method: 'signed_change_order' as ApprovalMethod, date: businessToday(), note: '' });
   const action = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
-      const at = form.date === isoDay(new Date()) ? new Date() : new Date(`${form.date}T12:00:00`);
+      const at = form.date === businessToday() ? new Date() : new Date(`${form.date}T12:00:00`);
       onDone(await apiPost<ChangeOrderDetail>(path(data, `/change-orders/${co.number}/approve`), { signerName: form.signerName, method: form.method, decidedAt: at.toISOString(), note: form.note || null }));
     });
   };
@@ -429,7 +429,7 @@ function ApproveDialog({ co, data, defaultSigner, onClose, onDone }: { co: Chang
           <Field label="Approved by" value={form.signerName} onChange={(e) => setForm((f) => ({ ...f, signerName: e.target.value }))} error={action.error?.fields.signerName} />
           <SelectField label="How" value={form.method} onChange={(v) => setForm((f) => ({ ...f, method: v as ApprovalMethod }))} options={APPROVAL_METHODS.map((m) => ({ value: m, label: APPROVAL_METHOD_LABELS[m] }))} />
         </div>
-        <Field label="Date" type="date" max={isoDay(new Date())} value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} error={action.error?.fields.decidedAt} />
+        <Field label="Date" type="date" max={businessToday()} value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} error={action.error?.fields.decidedAt} />
         <Field label="Note (optional)" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
       </form>
     </Dialog>
@@ -590,7 +590,7 @@ function PaymentForm({ data, act }: Pick<TabProps, 'data' | 'act'>) {
   const blank = () => ({
     invoiceId: open[0]?.id ?? '',
     paymentItemId: open.length ? '' : (due?.id ?? ''),
-    receivedOn: isoDay(new Date()),
+    receivedOn: businessToday(),
     amount: open[0] ? centsToInput(open[0].balance.balanceCents) : due ? centsToInput(due.state.outstandingCents) : '',
     method: 'check' as PaymentMethod,
     reference: '',
@@ -649,7 +649,7 @@ function PaymentForm({ data, act }: Pick<TabProps, 'data' | 'act'>) {
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount" inputMode="decimal" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} error={cents === undefined ? 'Enter an amount like 1250 or 1,250.50.' : undefined} />
-        <Field label="Received" type="date" max={isoDay(new Date())} value={form.receivedOn} onChange={(e) => setForm((f) => ({ ...f, receivedOn: e.target.value }))} />
+        <Field label="Received" type="date" max={businessToday()} value={form.receivedOn} onChange={(e) => setForm((f) => ({ ...f, receivedOn: e.target.value }))} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <SelectField label="Method" value={form.method} onChange={(v) => setForm((f) => ({ ...f, method: v as PaymentMethod }))} options={PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }))} />
@@ -773,7 +773,7 @@ export function CostsTab({ data, act, vendors }: TabProps & { vendors: { id: str
 }
 
 function CostForm({ data, act, vendors }: { data: ProjectDetailResponse; act: Act; vendors: { id: string; name: string; active: boolean }[] }) {
-  const blank = { category: 'materials' as CostCategory, incurredOn: isoDay(new Date()), description: '', amount: '', vendorId: '', reference: '' };
+  const blank = { category: 'materials' as CostCategory, incurredOn: businessToday(), description: '', amount: '', vendorId: '', reference: '' };
   const [form, setForm] = useState(blank);
   const action = useAction();
   const cents = parseSignedMoney(form.amount);
@@ -799,7 +799,7 @@ function CostForm({ data, act, vendors }: { data: ProjectDetailResponse; act: Ac
       <Field label="Description" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount" inputMode="decimal" hint="Negative for a vendor credit." value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} error={cents === undefined ? 'Enter an amount like 1250 or -40.' : undefined} />
-        <Field label="Date" type="date" max={isoDay(new Date())} value={form.incurredOn} onChange={(e) => setForm((f) => ({ ...f, incurredOn: e.target.value }))} />
+        <Field label="Date" type="date" max={businessToday()} value={form.incurredOn} onChange={(e) => setForm((f) => ({ ...f, incurredOn: e.target.value }))} />
       </div>
       <SelectField label="Vendor" value={form.vendorId} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} options={[{ value: '', label: 'None' }, ...vendors.map((v) => ({ value: v.id, label: v.name }))]} />
       <Field label="Reference" placeholder="Invoice 5521" value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} />

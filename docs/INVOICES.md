@@ -129,6 +129,7 @@ Field crew see no invoices or payments: the API refuses them, as it already does
 - **Payments keep counting against billing items.** A payment recorded against an invoice that bills a single charge is also linked to that billing item. So the Milestone 7 reconciliation by item reads the same with or without invoices.
 - **Voiding releases allocations first.** Voiding a payment or an issued invoice voids its allocations in the same transaction, with an entry on each invoice's trail. The database refuses to void either while an allocation is active.
 - **Receipts for existing payments.** Migration `0009` numbered existing payments in the order they were recorded, from `RCT-1001`, including voided ones (their receipt PDF is marked VOID). New payments continue the sequence.
+- **Dates follow the business day.** "Today" for issue dates, payments received, costs and sign-offs is the date in `BUSINESS_TIMEZONE`, on the server and in the dashboard; the session tells the dashboard the zone. Before this, a computer in another time zone could suggest a date the server refused as "in the future" during the evening.
 - **Documents.** Invoices show the contract figures (original contract, approved change orders, revised contract, invoiced, paid, remaining), so the customer sees how each invoice fits the contract. The business address and license line appear once they are set in proposal settings.
 
 ## Not in this milestone
