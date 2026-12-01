@@ -33,7 +33,7 @@ Decisions the business has made about how the platform works, newest first. Each
 
 | Policy | Status |
 | --- | --- |
-| Sessions end after **8 hours idle** and **24 hours** after sign-in at most. | Applied as the defaults (`SESSION_IDLE_HOURS=8`, `SESSION_MAX_DAYS=1`). A server's existing `.env` must be updated ([DEPLOYMENT.md](DEPLOYMENT.md)). |
+| Sessions end after **8 hours idle** and **24 hours** after sign-in at most. | Applied as the defaults (`SESSION_IDLE_HOURS=8`, `SESSION_MAX_DAYS=1`). The server's `.env` doesn't set them, so they apply on upgrade; sessions already open keep their earlier limit unless everyone is signed out ([DEPLOYMENT.md](DEPLOYMENT.md#upgrading-to-milestone-8-invoices-and-statements)). |
 | Privileged accounts (owners and administrators) use stronger authentication. | Scheduled: two-step sign-in (an authenticator app code) for owners and administrators, Milestone 13 ([IDENTITY_ACCESS.md](IDENTITY_ACCESS.md#account-policy)) |
 | Owner and administrator accounts are separate, personal accounts. Credentials are never shared. | Policy, recorded in [IDENTITY_ACCESS.md](IDENTITY_ACCESS.md#account-policy). Every account belongs to one person already; the setup links make sharing unnecessary. |
 | Database backups are copied off-site, encrypted. | Designed: [DEPLOYMENT.md](DEPLOYMENT.md#encrypted-off-site-backups-design). Set up before go-live (Milestone 13). |

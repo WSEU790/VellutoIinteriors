@@ -11,7 +11,7 @@ The platform is built in small milestones. Each milestone leaves the application
 | 5 | **Pipeline**: opportunities, configurable stages, board and list views, win/loss reasons ([design](PIPELINE.md)) | 4 Sales Pipeline | ✅ Done |
 | 6 | **Estimates and proposals**: line items, service catalogue, options and allowances, versions, printable PDF proposals, acceptance ([design](ESTIMATES.md)) | 5 Estimates and Proposals | ✅ Done |
 | 7 | **Projects**: projects from accepted proposals, milestones and tasks, scheduling and crews, change orders, procurement, payments and costs, completion ([design](PROJECTS.md)) | 6 Project Management | ✅ Done |
-| 8 | **Invoices and statements**: deposit, progress and final invoices from the billing schedule, payment allocation and receipts, customer statements, outstanding and overdue balances ([design](INVOICES.md)) | 7 Payments and Deposits | In progress |
+| 8 | **Invoices and statements**: deposit, progress and final invoices from the billing schedule, payment allocation and receipts, customer statements, outstanding and overdue balances ([design](INVOICES.md)) | 7 Payments and Deposits | ✅ Done |
 | 9 | **Scheduling and tasks**: calendar, consultations and site visits, crew assignments, task lists and reminders | 8 Scheduling and Tasks | Planned |
 | 10 | **Files and documents**: uploads per customer and project, photo galleries, contracts, access control | 10 File and Document Management | Planned |
 | 11 | **Communication**: logged calls and notes, email over the business's own SMTP, templates, communication history | 9 Customer Communication | Planned |
@@ -19,6 +19,58 @@ The platform is built in small milestones. Each milestone leaves the application
 | 13 | **Settings and hardening**: business settings, maintenance-programme support, audited customer merging and lead reassignment, two-step sign-in for owners and administrators, encrypted off-site backups, performance, security review, production go-live | 13 Settings (business) | Planned |
 
 The order follows data dependencies. Leads feed customers, customers feed opportunities, and accepted estimates create projects and payment schedules. The order can change on request.
+
+## Milestone 8: Invoices and statements (complete)
+
+Delivered (design: [INVOICES.md](INVOICES.md)):
+
+- **no second set of money records:**
+  - an invoice bills items of the project's billing schedule;
+  - a payment stays in the Milestone 7 payments table and is *allocated* to invoices.
+  
+  Per project and per customer: revised contract = invoiced + not yet invoiced; payments = allocated + unallocated credit; statement balance = open invoice balances − credit.
+- **migrations:**
+  - `0008`: field-crew punch submissions;
+  - `0009`: document counters, billing settings, invoices and lines, the invoice trail, allocations, and receipts backfilled for existing payments;
+  - `0010`: a draft may hold only a credit while it is edited.
+- **database-enforced rules:**
+  - gapless invoice and receipt numbers taken under a row lock;
+  - issued invoices are frozen;
+  - no billing item can be invoiced beyond its amount, and no payment or invoice can be over-allocated;
+  - allocations are void-only;
+  - a payment or invoice can't be voided while its allocations stand;
+  - receipts and the invoice trail are append-only.
+- **invoices:**
+  - deposit, progress, change-order and final invoices, from the next item due or from everything left;
+  - partial amounts;
+  - issue and due dates from the default terms;
+  - void with a reason; a draft that isn't needed is voided too, and never had a number.
+- **payments:**
+  - applied to a chosen invoice or the oldest open ones, with numbered receipts;
+  - credit applied when an invoice is issued, or by hand;
+  - allocations can be removed and re-applied.
+- **balances:** each invoice is open, partly paid, paid, overdue or void; receivables are aged (current, 1–30, 31–60, 61–90, over 90 days); every customer with a balance is listed.
+- **statements:** per customer and period, with the opening balance, activity with a running balance, the closing balance, open invoices by age, credit and the contract figures of each project.
+- **branded PDFs:** invoices, receipts and statements, each with the contract figures; a DRAFT or VOID watermark where it applies.
+- **permissions:**
+  - `invoices:read` for owners, administrators, sales, project managers and bookkeepers;
+  - `invoices:write` for owners, administrators and bookkeepers;
+  - field crew see none of it.
+- **audit:**
+  - every invoice step in its trail, with person, IP address and browser;
+  - issue, void, allocation, settings and statement PDFs in the central audit log;
+  - invoice and allocation steps on the project trail.
+- **dashboard:**
+  - Payments & Deposits: receivables, invoices, payments, statements and billing settings;
+  - the invoice page, with its draft editor;
+  - invoices and receipts on the project's Payments tab;
+  - the account and statement on the customer page.
+- **decisions applied** ([DECISIONS.md](DECISIONS.md)):
+  - nine default milestones;
+  - field crew report punch items for a project manager to approve;
+  - target-date overrides are audited;
+  - 8-hour idle and 24-hour absolute sessions;
+  - pantry and laundry on the website form.
 
 ## Milestone 7: Projects and operations (complete)
 
@@ -192,6 +244,10 @@ Decisions already made are recorded in [DECISIONS.md](DECISIONS.md): brand namin
   - Contact details and the tax rate stay unset until confirmed (company policy).
   - The default tax rate is 0%: confirm with your accountant which work and materials are taxable.
   - Proposal contact details (phone, email, address, license) start empty and must be filled in before the first proposal is issued.
+- **Invoices.**
+  - **Default payment terms:** set them under **Payments & Deposits → Billing settings**. Until then invoices are due on receipt.
+  - **Tax on invoices:** ask your accountant whether Florida requires each invoice to show its share of sales tax. Invoices state that they include tax as accepted, and show the contract's tax.
+  - **Who issues invoices:** owners, administrators and bookkeepers. Project managers and sales can see invoices but not issue them; change this if project managers should issue invoices.
 - **Online acceptance.** Customers can't yet accept a proposal online; staff record acceptance, typically from the signed PDF. A secure acceptance link could follow email delivery (Milestone 11).
 - **Customer merging and lead reassignment** are approved, with an audit record; scheduled for Milestone 13. Until then, duplicates are flagged but not merged.
 - **Invitation delivery.** Until email arrives (Milestone 11), invite and reset links are shared by hand. Decide on the business's sending address before then.

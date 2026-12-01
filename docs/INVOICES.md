@@ -2,6 +2,8 @@
 
 This document designs **Payments & Deposits** (module 7): invoices, payment allocation, receipts, customer statements, outstanding balances and overdue tracking. It builds on the project money model from Milestone 7 ([PROJECTS.md](PROJECTS.md)).
 
+**Status: complete (Milestone 8, version 0.8.0).** It was built as designed. The rules settled during the build are listed under [Rules settled during the build](#rules-settled-during-the-build).
+
 ## What exists already
 
 | Record (Milestone 7) | Holds |
@@ -38,7 +40,7 @@ This document designs **Payments & Deposits** (module 7): invoices, payment allo
 | **Final invoice** | Bills everything not yet invoiced: the final payment, change orders billed with it, and credits. After it, the whole revised contract is invoiced. |
 | **Allocation** | Part of a payment applied to an invoice. When a payment is recorded it is applied to the invoice chosen, or by default to the project's oldest open invoices. Whatever isn't applied is **unallocated credit**, which can be applied later. Voiding a payment voids its allocations. |
 | **Receipt** | One per payment (`RCT-…`), numbered when the payment is recorded, with a PDF: amount, method, reference, the invoices it paid, and the contract balance afterwards. Existing payments get receipt numbers in the migration. |
-| **Statement** | Generated on demand for a customer and a period: opening balance, invoices issued, payments received, closing balance, open invoices by age (current, 1–30, 31–60, 61–90, over 90 days) and any unallocated credit. Branded PDF. Every generation is recorded in the audit log. |
+| **Statement** | Generated on demand for a customer and a period (by default the last 90 days): opening balance, invoices issued, payments received, closing balance, open invoices by age (current, 1–30, 31–60, 61–90, over 90 days) and any unallocated credit. Branded PDF. Every PDF generated is recorded in the audit log; viewing a statement on screen is not. |
 | **Billing settings** | Default payment terms in days (0 = due on receipt), and optional invoice and statement notes. They start unset, like the business contact details, until the business confirms them. |
 
 ### Tax on invoices
@@ -55,7 +57,7 @@ Billing-schedule amounts are shares of the accepted total, **including tax**. In
 
 Field crew see no invoices or payments: the API refuses them, as it already does for project money.
 
-## Data model (migration `0009_invoices`)
+## Data model (migrations `0009_invoices` and `0010_invoice_total_check`)
 
 | Table | Purpose |
 | --- | --- |
@@ -70,8 +72,8 @@ Field crew see no invoices or payments: the API refuses them, as it already does
 **Database-enforced rules:**
 
 - an invoice belongs to its project's customer;
-- an issued invoice can't change (only voiding sets the void fields); lines belong to drafts only; only drafts are deleted;
-- at issue, each billing item's issued invoice lines stay within the item's amount (same sign, no more than it); an invoice total can't be negative;
+- an issued invoice can't change (only voiding sets the void fields); lines belong to drafts only; nothing is deleted (a draft that isn't needed is voided);
+- at issue, each billing item's issued invoice lines stay within the item's amount (same sign, no more than it); an issued invoice's total can't be negative (`0010`: a draft may hold only a credit while it is edited, but it can't be issued);
 - an allocation needs an issued invoice of the same project and a payment that isn't void; a payment's allocations never exceed it, and an invoice's never exceed its total;
 - allocations are void-only; receipts and invoice events are append-only;
 - invoice and receipt numbers are unique.
@@ -82,7 +84,7 @@ Field crew see no invoices or payments: the API refuses them, as it already does
 
 | Area | Endpoints (permission) |
 | --- | --- |
-| Invoices | `GET /api/invoices` (filters: status, overdue, customer, project, search) · `GET /api/invoices/summary` (receivables and aging) · `POST /api/projects/:id/invoices` from billing items (write) · `GET /api/invoices/:id` · `PUT /api/invoices/:id` (draft: lines, dates, notes) · `DELETE /api/invoices/:id` (draft) · `POST …/issue` · `POST …/void` with a reason · `GET …/pdf` |
+| Invoices | `GET /api/invoices` (filters: status, overdue, customer, project, search) · `GET /api/invoices/summary` (receivables and aging) · `POST /api/projects/:id/invoices` from billing items (write) · `GET /api/invoices/:id` · `PUT /api/invoices/:id` (draft: lines, dates, notes) · `POST …/issue` · `POST …/void` with a reason (a draft or an issued invoice) · `GET …/pdf` |
 | Payments and allocations | `POST /api/projects/:id/payments` (Milestone 7) gains the invoice to apply it to, and auto-applies otherwise · `GET /api/payments` (all projects) · `POST /api/payments/:id/allocations` (apply unallocated credit) · `POST /api/payments/:id/allocations/:aid/void` · `GET /api/payments/:id/receipt` (PDF) |
 | Statements | `GET /api/customers/:id/statement?from=&to=` · `GET …/statement/pdf` (read) |
 | Settings | `GET/PUT /api/billing/settings` (read / write) |
@@ -111,6 +113,24 @@ Field crew see no invoices or payments: the API refuses them, as it already does
 6. Dashboard, with tests.
 7. Verification: full test suite, production build, browser workflows by role, PDF review, upgrade rehearsal from Milestone 7 data, documentation and the report.
 
+## Rules settled during the build
+
+- **Drafts are voided, not deleted.** A voided draft never had a number, so the invoice numbers stay gapless. Its trail is kept.
+- **Choosing automatically.**
+  - *Invoice next payment* drafts the earliest billing item that is due now: the deposit, an item whose date or milestone has come, or a change order billed on approval. If none is due, it drafts the next item in the schedule.
+  - *Final invoice* drafts everything left.
+  - Both leave out amounts already on another draft.
+  - The hard limit is checked when an invoice is issued: no billing item can be invoiced beyond its amount. The API and the database both check it.
+- **Credit is applied automatically:**
+  - **when a payment is recorded:** to the invoice chosen, then to the project's oldest open invoices;
+  - **when an invoice is issued:** the project's unallocated credit, oldest payment first. This is how payments recorded before Milestone 8 are applied to the first invoices.
+
+  The bookkeeper can remove an allocation and apply the credit elsewhere.
+- **Payments keep counting against billing items.** A payment recorded against an invoice that bills a single charge is also linked to that billing item. So the Milestone 7 reconciliation by item reads the same with or without invoices.
+- **Voiding releases allocations first.** Voiding a payment or an issued invoice voids its allocations in the same transaction, with an entry on each invoice's trail. The database refuses to void either while an allocation is active.
+- **Receipts for existing payments.** Migration `0009` numbered existing payments in the order they were recorded, from `RCT-1001`, including voided ones (their receipt PDF is marked VOID). New payments continue the sequence.
+- **Documents.** Invoices show the contract figures (original contract, approved change orders, revised contract, invoiced, paid, remaining), so the customer sees how each invoice fits the contract. The business address and license line appear once they are set in proposal settings.
+
 ## Not in this milestone
 
 - Emailing invoices and statements (Milestone 11), and online payment.
@@ -120,6 +140,6 @@ Field crew see no invoices or payments: the API refuses them, as it already does
 
 ## Decisions needed
 
-- **Default payment terms:** due on receipt (0 days) until the business sets them.
+- **Default payment terms:** due on receipt until the business sets them under **Payments & Deposits → Billing settings** (company policy: left unset until confirmed).
 - **Tax on invoices:** whether each invoice must show its share of sales tax (accountant).
 - **Who issues invoices:** owners, administrators and bookkeepers in this design; project managers read only.

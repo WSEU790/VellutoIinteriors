@@ -55,6 +55,28 @@ Re-running the script is safe and is how you update. Each run:
 
 It keeps `.env`, the database, uploads and the HTTPS setup. If DNS isn't pointing at the server yet, the script skips HTTPS and tells you; re-run it once DNS has updated.
 
+### Upgrading to Milestone 8 (invoices and statements)
+
+Re-running the script takes the usual backup, then applies three migrations:
+
+- `0008_field_punch_items`: field crew can report punch list items for a project manager to approve.
+- `0009_invoices`: adds invoices, payment allocations, receipts, billing settings and document numbering. Existing payments receive receipt numbers (`RCT-1001`…) in the order they were recorded, in a new table; the payments themselves don't change.
+- `0010_invoice_total_check`: lets a draft hold only a credit while it is edited.
+
+No existing rows change, and no new packages are needed. The rehearsal from Milestone 7 data compared every existing table before and after the upgrade and found them identical.
+
+**Sessions.** The default lifetime is now 8 hours idle and 24 hours after sign-in (company policy). The `.env` made by the setup script doesn't set these values, so the new defaults apply after the restart. If you added `SESSION_IDLE_HOURS` or `SESSION_MAX_DAYS` to `.env` yourself, change them to `8` and `1`. Sessions that already exist keep the limit they were given at sign-in (up to 7 days under the old setting). To apply the new limit at once, sign everyone out; each person signs in again:
+
+```bash
+sudo -u postgres psql velluto -c "DELETE FROM sessions"
+```
+
+Afterwards:
+
+- Set the default payment terms and any invoice or statement notes under **Payments & Deposits → Billing settings**. Until then invoices are due on receipt.
+- Fill in the business address and license under **Estimates → Proposal settings**, if not already done; invoices, receipts and statements show them.
+- Payments recorded before the upgrade show as credit on their project. Each is applied when the first invoices for that project are issued.
+
 ### Upgrading to Milestone 7 (projects and operations)
 
 Re-running the script takes the usual backup, then applies migration `0007_projects`. It adds the project tables and their triggers, and widens one check on `opportunity_activities`. No existing data changes, and existing sessions stay valid. Nothing in `.env` changes and no new packages are needed.
