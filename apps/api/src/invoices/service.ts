@@ -12,6 +12,7 @@ import {
   buildStatement,
   invoiceKindFor,
   invoiceNumber,
+  isItemDue,
   projectNumber,
   receiptNumber,
   type AgingBucket,
@@ -124,11 +125,20 @@ export class InvoiceService {
   }
 
   private async billable(db: Queryable, projectId: string): Promise<BillableItem[]> {
+    return (await this.billableWithDue(db, projectId, null)).billable;
+  }
+
+  /** Billable items, and (given today and the project's state) the ones due now. */
+  private async billableWithDue(db: Queryable, projectId: string, when: { today: string; completed: boolean } | null): Promise<{ billable: BillableItem[]; due: Set<string> }> {
     const [items, invoiced] = await Promise.all([listPaymentItems(db, projectId), invoicedByItem(db, projectId)]);
-    return billableItems(
+    const billable = billableItems(
       items.map((i) => ({ id: i.id, position: i.position, label: i.label, kind: i.kind, amountCents: Number(i.amount_cents), withFinal: i.co_billing === 'with_final' })),
       invoiced,
     );
+    const due = new Set(
+      when ? items.filter((i) => isItemDue({ kind: i.kind, dueOn: i.due_on, milestoneCompleted: i.milestone_completed, billing: i.co_billing }, when.today, when.completed).due).map((i) => i.id) : [],
+    );
+    return { billable, due };
   }
 
   private async billToFor(db: Queryable, row: { customer_id: string; project_id: string }): Promise<BillTo> {
@@ -226,7 +236,7 @@ export class InvoiceService {
       const project = await findProject(db, projectId, { forUpdate: true });
       if (!project) throw new HttpError(404, 'Project not found.');
       if (project.status === 'cancelled') throw new HttpError(409, `${projectNumber(project.number)} was cancelled; it isn't invoiced.`);
-      const billable = await this.billable(db, projectId);
+      const { billable, due } = await this.billableWithDue(db, projectId, { today: await this.today(db), completed: project.status === 'completed' });
       // Choosing automatically leaves out what other drafts already bill.
       const drafted = await draftedByItem(db, projectId);
       const open = billable
@@ -242,7 +252,9 @@ export class InvoiceService {
           return item;
         });
       } else {
-        const next = open.find((b) => !b.withFinal && b.remainingCents > 0) ?? null;
+        // The earliest item due now (a deposit, a reached milestone, a change order on approval), else the next in the schedule.
+        const candidates = open.filter((b) => !b.withFinal && b.remainingCents > 0);
+        const next = candidates.find((b) => due.has(b.paymentItemId)) ?? candidates[0] ?? null;
         chosen = next ? [next] : open;
       }
       if (!chosen.length) {

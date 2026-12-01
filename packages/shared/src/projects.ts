@@ -321,7 +321,8 @@ export interface ProjectReconciliation {
   items: PaymentItemState[];
 }
 
-function isItemDue(item: PaymentItemInput, today: string, projectCompleted: boolean): { due: boolean; overdue: boolean } {
+/** Whether a billing item is due today: its date, its milestone, else its kind. */
+export function isItemDue(item: Pick<PaymentItemInput, 'kind' | 'dueOn' | 'milestoneCompleted' | 'billing'>, today: string, projectCompleted: boolean): { due: boolean; overdue: boolean } {
   if (item.dueOn) return { due: item.dueOn <= today, overdue: item.dueOn < today };
   if (item.milestoneCompleted !== null) return { due: item.milestoneCompleted, overdue: false };
   switch (item.kind) {

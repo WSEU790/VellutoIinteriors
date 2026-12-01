@@ -267,6 +267,12 @@ describe.skipIf(!TEST_DATABASE_URL)('invoices, allocations, receipts and stateme
       await co('Island credit', -100_000, 'on_approval');
       const pr = await getProject(p2.project.id);
       const coItem = pr.paymentItems!.find((i) => i.label.includes('Wine fridge'))!;
+      // Choosing automatically takes what is due now: the deposit, then the change order
+      // billed on approval, ahead of the progress payment that isn't due yet.
+      const auto1 = (await as('books').post(`/api/projects/${p2.project.id}/invoices`).send({}).expect(201)).body as InvoiceDetail;
+      const auto2 = (await as('books').post(`/api/projects/${p2.project.id}/invoices`).send({}).expect(201)).body as InvoiceDetail;
+      expect([auto1.lines.map((l) => l.paymentItemId), auto2.lines.map((l) => l.paymentItemId)]).toEqual([[pr.paymentItems![0]!.id], [coItem.id]]);
+      for (const d of [auto1, auto2]) await as('books').post(`/api/invoices/${d.id}/void`).send({ reason: 'Drafted to check the order' }).expect(200);
       const coInv = (await as('books').post(`/api/projects/${p2.project.id}/invoices`).send({ paymentItemIds: [coItem.id] }).expect(201)).body as InvoiceDetail;
       expect(coInv).toMatchObject({ kind: 'change_order', totalCents: 250_000 });
       const fin = (await as('books').post(`/api/projects/${p2.project.id}/invoices`).send({ final: true }).expect(201)).body as InvoiceDetail;
