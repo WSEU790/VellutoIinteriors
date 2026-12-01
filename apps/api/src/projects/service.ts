@@ -42,7 +42,7 @@ import {
   type Role,
   type Vendor,
 } from '@velluto/shared';
-import { withTransaction, type Queryable } from '../db/transaction.js';
+import { queryAll, withTransaction, type Queryable } from '../db/transaction.js';
 import { recordAudit } from '../identity/audit.js';
 import type { AuthContext, RequestMeta } from '../identity/service.js';
 import { findProperty } from '../customers/store.js';
@@ -252,18 +252,18 @@ export class ProjectService {
 
   private async detailOf(db: Queryable, row: ProjectRow, access: ProjectAccess): Promise<ProjectDetailResponse> {
     const id = row.id;
-    const [members, scope, milestones, tasks, schedule, materials, updates, work, changeOrders, property, today] = await Promise.all([
-      listMembers(db, id),
-      listScope(db, id),
-      listMilestones(db, id),
-      listTasks(db, id),
-      listSchedule(db, id),
-      listMaterials(db, id),
-      listUpdates(db, id),
-      openWork(db, id),
-      listChangeOrders(db, id),
-      propertyFor(db, row.property_id),
-      this.today(db),
+    const [members, scope, milestones, tasks, schedule, materials, updates, work, changeOrders, property, today] = await queryAll(db, [
+      () => listMembers(db, id),
+      () => listScope(db, id),
+      () => listMilestones(db, id),
+      () => listTasks(db, id),
+      () => listSchedule(db, id),
+      () => listMaterials(db, id),
+      () => listUpdates(db, id),
+      () => openWork(db, id),
+      () => listChangeOrders(db, id),
+      () => propertyFor(db, row.property_id),
+      () => this.today(db),
     ]);
     const project: ProjectDetail = {
       id,
@@ -316,13 +316,13 @@ export class ProjectService {
       };
     }
 
-    const [itemRows, payments, events, invoiced, invoiceNumbers, invoiceRows] = await Promise.all([
-      listPaymentItems(db, id),
-      listPayments(db, id),
-      listProjectEvents(db, id),
-      invoicedByItem(db, id),
-      invoiceNumbersByItem(db, id),
-      projectInvoices(db, id),
+    const [itemRows, payments, events, invoiced, invoiceNumbers, invoiceRows] = await queryAll(db, [
+      () => listPaymentItems(db, id),
+      () => listPayments(db, id),
+      () => listProjectEvents(db, id),
+      () => invoicedByItem(db, id),
+      () => invoiceNumbersByItem(db, id),
+      () => projectInvoices(db, id),
     ]);
     const approved = changeOrders.filter((c) => c.status === 'approved');
     const reconciliation = reconcileProject({
@@ -344,7 +344,7 @@ export class ProjectService {
     const states = new Map(reconciliation.items.map((s) => [s.id, s]));
     let financials: Pick<ProjectDetailResponse, 'budgets' | 'costs' | 'profitability'> = { budgets: null, costs: null, profitability: null };
     if (access.financials) {
-      const [budgets, costs] = await Promise.all([listBudgets(db, id), listCosts(db, id)]);
+      const [budgets, costs] = await queryAll(db, [() => listBudgets(db, id), () => listCosts(db, id)]);
       financials = {
         budgets,
         costs,
@@ -861,9 +861,15 @@ export class ProjectService {
   // Installation schedule
   // ---------------------------------------------------------------------------
 
-  private async checkCrew(db: Db, crew: string[], startsAt: string, endsAt: string, exceptEntryId: string | null, confirmOverlap: boolean | undefined) {
+  /** The crew as active people, without repeats. One lookup at a time: `db` is a transaction's client. */
+  private async activeCrew(db: Db, crew: string[]) {
     const people = [];
     for (const userId of new Set(crew)) people.push(await this.activePerson(db, userId, 'crew'));
+    return people;
+  }
+
+  private async checkCrew(db: Db, crew: string[], startsAt: string, endsAt: string, exceptEntryId: string | null, confirmOverlap: boolean | undefined) {
+    const people = await this.activeCrew(db, crew);
     if (confirmOverlap) return people;
     const conflicts = await scheduleConflicts(db, people.map((p) => p.id), startsAt, endsAt, exceptEntryId);
     if (conflicts.length) {
@@ -912,7 +918,7 @@ export class ProjectService {
       const crew = status === 'scheduled' && timesOrCrewChanged ? await this.checkCrew(db, crewIds, startsAt, endsAt, entryId, patch.confirmOverlap) : null;
       await updateScheduleEntry(db, entryId, { title: patch.title, startsAt: patch.startsAt, endsAt: patch.endsAt, notes: patch.notes, status: patch.status });
       if (patch.crew) {
-        const people = crew ?? (await Promise.all([...new Set(patch.crew)].map((u) => this.activePerson(db, u, 'crew'))));
+        const people = crew ?? (await this.activeCrew(db, patch.crew));
         await setCrew(db, entryId, people.map((p) => p.id));
         for (const p of people) await this.ensureMember(db, row, p, auth, meta);
       }
@@ -1032,7 +1038,7 @@ export class ProjectService {
   // ---------------------------------------------------------------------------
 
   private async changeOrderDetail(db: Queryable, row: ProjectRow, co: ChangeOrderRow): Promise<ChangeOrderDetail> {
-    const [lines, approval] = await Promise.all([changeOrderLines(db, co.id), findApproval(db, co.id)]);
+    const [lines, approval] = await queryAll(db, [() => changeOrderLines(db, co.id), () => findApproval(db, co.id)]);
     const content: ChangeOrderContent = {
       title: co.title,
       reason: co.reason ?? '',

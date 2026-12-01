@@ -26,7 +26,7 @@ import {
   type PaymentListResponse,
   type ReceivablesSummary,
 } from '@velluto/shared';
-import { withTransaction, type Queryable } from '../db/transaction.js';
+import { queryAll, withTransaction, type Queryable } from '../db/transaction.js';
 import { recordAudit } from '../identity/audit.js';
 import type { AuthContext, RequestMeta } from '../identity/service.js';
 import { findCustomer } from '../customers/store.js';
@@ -130,7 +130,7 @@ export class InvoiceService {
 
   /** Billable items, and (given today and the project's state) the ones due now. */
   private async billableWithDue(db: Queryable, projectId: string, when: { today: string; completed: boolean } | null): Promise<{ billable: BillableItem[]; due: Set<string> }> {
-    const [items, invoiced] = await Promise.all([listPaymentItems(db, projectId), invoicedByItem(db, projectId)]);
+    const [items, invoiced] = await queryAll(db, [() => listPaymentItems(db, projectId), () => invoicedByItem(db, projectId)]);
     const billable = billableItems(
       items.map((i) => ({ id: i.id, position: i.position, label: i.label, kind: i.kind, amountCents: Number(i.amount_cents), withFinal: i.co_billing === 'with_final' })),
       invoiced,
@@ -142,7 +142,7 @@ export class InvoiceService {
   }
 
   private async billToFor(db: Queryable, row: { customer_id: string; project_id: string }): Promise<BillTo> {
-    const [customer, project] = await Promise.all([findCustomer(db, row.customer_id), findProject(db, row.project_id)]);
+    const [customer, project] = await queryAll(db, [() => findCustomer(db, row.customer_id), () => findProject(db, row.project_id)]);
     const property = await propertyFor(db, project?.property_id ?? null);
     return {
       name: customer!.name,
@@ -155,12 +155,12 @@ export class InvoiceService {
 
   private async detailOf(db: Queryable, row: InvoiceRow): Promise<InvoiceDetail> {
     const today = await this.today(db);
-    const [lines, allocations, events, billable, contract] = await Promise.all([
-      invoiceLines(db, row.id),
-      invoiceAllocations(db, row.id),
-      listInvoiceEvents(db, row.id),
-      this.billable(db, row.project_id),
-      contractFigures(db, row.project_id),
+    const [lines, allocations, events, billable, contract] = await queryAll(db, [
+      () => invoiceLines(db, row.id),
+      () => invoiceAllocations(db, row.id),
+      () => listInvoiceEvents(db, row.id),
+      () => this.billable(db, row.project_id),
+      () => contractFigures(db, row.project_id),
     ]);
     const problems: string[] = [];
     if (row.status === 'draft') {

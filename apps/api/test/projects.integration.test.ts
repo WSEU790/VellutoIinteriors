@@ -369,6 +369,33 @@ describe.skipIf(!TEST_DATABASE_URL)('projects and operations (PostgreSQL)', () =
       await as('pm').patch(`/api/projects/${p.project.id}/schedule/${entry.id}`).send({ notes: 'Bring the scribe molding' }).expect(200);
       expect(((await as('field').get('/api/projects').expect(200)).body as ProjectListResponse).items.map((x) => x.number).sort()).toEqual([1001, p2.project.number]);
     });
+
+    it('changes the crew of a visit that is not scheduled, checking each person but not clashes', async () => {
+      // Cancelled, and at the same time as the cabinet installation Felix and Fern are booked on.
+      p = (await as('pm').post(`/api/projects/${p.project.id}/schedule`).send({ title: 'Appliance delivery', startsAt: '2027-02-01T14:00:00Z', endsAt: '2027-02-01T16:00:00Z' }).expect(200))
+        .body as ProjectDetailResponse;
+      const delivery = p.schedule.find((s) => s.title === 'Appliance delivery')!;
+      const visitUrl = `/api/projects/${p.project.id}/schedule/${delivery.id}`;
+      await as('pm').patch(visitUrl).send({ status: 'cancelled' }).expect(200);
+
+      // Someone who is not an active team member is refused, and the crew is left as it was.
+      const unknown = await as('pm').patch(visitUrl).send({ crew: [people.field!.id, '00000000-0000-4000-8000-000000000000'] }).expect(422);
+      expect(unknown.body.fieldErrors.crew).toBe('Choose an active team member.');
+      expect((await project('pm', p.project.id)).schedule.find((s) => s.id === delivery.id)!.crew).toEqual([]);
+
+      // No clash check for a visit that is not scheduled; each person is looked up once.
+      const crew = [people.field2!.id, people.pm!.id, people.field!.id, people.field2!.id];
+      p = (await as('pm').patch(visitUrl).send({ crew }).expect(200)).body as ProjectDetailResponse;
+      expect(p.schedule.find((s) => s.id === delivery.id)).toMatchObject({
+        status: 'cancelled',
+        crew: [
+          { id: people.field!.id, fullName: 'Felix Field' },
+          { id: people.field2!.id, fullName: 'Fern Field' },
+          { id: people.pm!.id, fullName: 'Pat Manager' },
+        ],
+      });
+      expect(p.events).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'schedule_updated', details: expect.objectContaining({ entryId: delivery.id, changes: { crew } }) })]));
+    });
   });
 
   describe('procurement and vendors', () => {
