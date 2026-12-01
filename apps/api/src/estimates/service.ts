@@ -14,7 +14,7 @@ import {
   type EstimateVersionDetail,
   type ProposalSnapshot,
 } from '@velluto/shared';
-import { withTransaction, type Queryable } from '../db/transaction.js';
+import { queryAll, withTransaction, type Queryable } from '../db/transaction.js';
 import { renderProposalPdf } from './pdf.js';
 import { projectRefsWhere } from '../projects/store.js';
 import { recordAudit } from '../identity/audit.js';
@@ -231,7 +231,7 @@ export class EstimateService {
   }
 
   private async detailOf(db: pg.Pool | Db, row: EstimateRow, v: VersionRow): Promise<EstimateVersionDetail> {
-    const [content, acceptance] = await Promise.all([loadContent(db, v), findAcceptance(db, v.id)]);
+    const [content, acceptance] = await queryAll(db, [() => loadContent(db, v), () => findAcceptance(db, v.id)]);
     const property = propertyOf(v);
     return {
       id: v.id,
@@ -591,7 +591,7 @@ export class EstimateService {
   }
 
   private async snapshotFor(db: Queryable, auth: AuthContext, row: EstimateRow, v: VersionRow): Promise<ProposalSnapshot> {
-    const [customer, settings] = await Promise.all([findCustomer(db, row.customer_id), getSettings(db)]);
+    const [customer, settings] = await queryAll(db, [() => findCustomer(db, row.customer_id), () => getSettings(db)]);
     const property = propertyOf(v);
     return {
       client: {

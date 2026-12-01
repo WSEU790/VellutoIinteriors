@@ -21,7 +21,7 @@ import {
   type SectionKind,
   type VersionStatus,
 } from '@velluto/shared';
-import type { Queryable } from '../db/transaction.js';
+import { queryAll, type Queryable } from '../db/transaction.js';
 import type { RequestMeta } from '../identity/service.js';
 import { cleanIp } from '../identity/sessions.js';
 import type { CatalogCreateInput, DraftInput, EstimateListQuery, SettingsUpdateInput } from './schemas.js';
@@ -427,12 +427,12 @@ export async function insertVersion(db: Queryable, v: { estimateId: string; vers
 
 /** A version's content, with sections and lines keyed by their ids. */
 export async function loadContent(db: Queryable, v: VersionRow): Promise<EstimateContent> {
-  const [{ rows: sections }, { rows: items }, { rows: payments }] = await Promise.all([
-    db.query<{ id: string; kind: SectionKind; title: string; description: string | null }>(
+  const [{ rows: sections }, { rows: items }, { rows: payments }] = await queryAll(db, [
+    () => db.query<{ id: string; kind: SectionKind; title: string; description: string | null }>(
       'SELECT id, kind, title, description FROM estimate_sections WHERE version_id = $1 ORDER BY position',
       [v.id],
     ),
-    db.query<{
+    () => db.query<{
       id: string;
       section_id: string;
       kind: LineKind;
@@ -449,7 +449,7 @@ export async function loadContent(db: Queryable, v: VersionRow): Promise<Estimat
          FROM estimate_items WHERE version_id = $1 ORDER BY position`,
       [v.id],
     ),
-    db.query<{ kind: PaymentTerm['kind']; label: string; due: string | null; percent_bp: number | null; amount_cents: string | null }>(
+    () => db.query<{ kind: PaymentTerm['kind']; label: string; due: string | null; percent_bp: number | null; amount_cents: string | null }>(
       'SELECT kind, label, due, percent_bp, amount_cents FROM estimate_payments WHERE version_id = $1 ORDER BY position',
       [v.id],
     ),
